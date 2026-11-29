@@ -4,7 +4,9 @@ import { FaTv } from "react-icons/fa";
 import { TrailerPlayer } from "./components/TrailerPlayer";
 import { QamPanel } from "./components/QamPanel";
 import { SettingsPage } from "./components/SettingsPage";
-import { getSettings, getDimSettings, logEvent } from "./lib/backend";
+import { getSettings, setSettings, getDimSettings, logEvent } from "./lib/backend";
+import { steamScreensaverState, type SteamScreensaverState } from "./lib/steamScreensaver";
+import { showSteamScreensaverModal } from "./components/SteamScreensaverModal";
 import { startSteamSpy } from "./lib/steamSpy";
 import {
   startPowerTracking,
@@ -48,6 +50,7 @@ declare global {
     __TRAILER_TV_IDLE_SECONDS__?: number;
     __TRAILER_TV_STATUS__?: () => TrailerTvStatus;
     __TRAILER_TV_RELOAD__?: () => void;
+    __TRAILER_TV_STEAM_SCREENSAVER__?: SteamScreensaverState;
   }
 }
 
@@ -68,6 +71,36 @@ function startIdleWatcher() {
   let dimBattery: number | null = null; // backlight dim seconds (from config.vdf)
   let dimAc: number | null = null;
   let lastLoggedIdle = -1;
+  let lastScreensaverKey = ""; // log Steam screensaver changes once, not per poll
+  let warnedThisSession = false;
+  let hideScreensaverWarning = false;
+
+  // Steam's own screensaver (2026-10-13 client) runs off the same idle timer as
+  // ours. Log every change, and pop the "turn it off" dialog once per session
+  // while it is on, unless the user said not to.
+  const checkSteamScreensaver = () => {
+    const ss: SteamScreensaverState = steamScreensaverState();
+    const key = `${ss.supported}|${ss.on}|${ss.acSec}|${ss.batterySec}|${ss.currentId}`;
+    if (key !== lastScreensaverKey) {
+      lastScreensaverKey = key;
+      logEvent(ss.on ? "WARNING" : "INFO", "steam screensaver state", {
+        ...ss,
+        source: "settingsStore.m_ClientSettings",
+        fields: "screensaver_current_id, system_idle_screensaver_{ac,battery}_sec",
+      });
+    }
+    window.__TRAILER_TV_STEAM_SCREENSAVER__ = ss;
+    if (!ss.on || warnedThisSession || hideScreensaverWarning || !enabled) return;
+    warnedThisSession = true;
+    logEvent("INFO", "steam screensaver warning shown", { acSec: ss.acSec, batterySec: ss.batterySec });
+    showSteamScreensaverModal(ss, () => {
+      hideScreensaverWarning = true;
+      logEvent("INFO", "steam screensaver warning hidden by user", {});
+      void setSettings({ hideSteamScreensaverWarning: true }).catch((e) =>
+        logEvent("WARNING", "saving hideSteamScreensaverWarning failed", { reason: String(e) }),
+      );
+    });
+  };
 
   // Backlight-dim seconds for the current power source.
   const currentBacklightDim = () => (isOnAC() ? dimAc : dimBattery);
@@ -103,7 +136,9 @@ function startIdleWatcher() {
         fallbackSeconds = s.idleSeconds ?? FALLBACK_IDLE_SECONDS;
         dimBattery = dim.battery;
         dimAc = dim.ac;
+        hideScreensaverWarning = s.hideSteamScreensaverWarning ?? false;
         logIdleIfChanged();
+        checkSteamScreensaver();
       })
       .catch((e) => logEvent("WARNING", "idle settings load failed", { reason: String(e) }));
   loadIdle();
@@ -282,6 +317,7 @@ function startIdleWatcher() {
     delete window.__TRAILER_TV_ON_EXIT__;
     delete window.__TRAILER_TV_STATUS__;
     delete window.__TRAILER_TV_RELOAD__;
+    delete window.__TRAILER_TV_STEAM_SCREENSAVER__;
   };
 }
 

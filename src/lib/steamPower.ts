@@ -235,7 +235,11 @@ export function isGameRunning(): boolean {
   }
 }
 
-/** Read the screensaver (screen-off) + suspend timeouts from settingsStore. */
+/**
+ * Read Steam's "Start screensaver after" + suspend timeouts from settingsStore.
+ * system_idle_screensaver_* is Steam's own screensaver since the 2026-10-13
+ * client (see steamScreensaver.ts); on older clients it turned the screen off.
+ */
 function readScreenTimeouts(): { screensaverSec: number; suspendSec: number } {
   try {
     const cs = (window as any).settingsStore?.m_ClientSettings;
@@ -251,7 +255,7 @@ function readScreenTimeouts(): { screensaverSec: number; suspendSec: number } {
   }
 }
 
-export type IdleBasis = "custom" | "backlight-dim" | "screen-off" | "suspend" | "fallback";
+export type IdleBasis = "custom" | "backlight-dim" | "steam-screensaver" | "suspend" | "fallback";
 
 export interface IdleDecision {
   seconds: number;
@@ -263,10 +267,10 @@ export interface IdleDecision {
 /**
  * Decide how long to wait before starting Trailer TV. We fire just before the
  * FIRST thing SteamOS would do on idle for the current power source -- whichever
- * of backlight-dim / screen-off / suspend is the smallest non-zero timeout.
+ * of backlight-dim / Steam screensaver / suspend is the smallest non-zero timeout.
  *
  * - customIdleSeconds > 0 overrides everything.
- * - `backlightDimSec` comes from the backend (config.vdf); the screen-off/suspend
+ * - `backlightDimSec` comes from the backend (config.vdf); the screensaver/suspend
  *   timeouts come from settingsStore.
  * - if nothing is readable, fall back to `fallbackSeconds`.
  */
@@ -283,7 +287,7 @@ export function decideIdle(
   const { screensaverSec, suspendSec } = readScreenTimeouts();
   const candidates: { basis: IdleBasis; sec: number }[] = [];
   if (backlightDimSec && backlightDimSec > 0) candidates.push({ basis: "backlight-dim", sec: backlightDimSec });
-  if (screensaverSec > 0) candidates.push({ basis: "screen-off", sec: screensaverSec });
+  if (screensaverSec > 0) candidates.push({ basis: "steam-screensaver", sec: screensaverSec });
   if (suspendSec > 0) candidates.push({ basis: "suspend", sec: suspendSec });
 
   if (candidates.length === 0) return { seconds: fallbackSeconds, basis: "fallback", onAC };

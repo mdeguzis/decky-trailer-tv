@@ -21,4 +21,5 @@ export interface Settings {
   debug: boolean;
   keepAwakeStrategy: KeepAwakeStrategy;
   updateChannel: UpdateChannel;
+  hideSteamScreensaverWarning: boolean;
 }

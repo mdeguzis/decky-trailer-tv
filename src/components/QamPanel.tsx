@@ -12,6 +12,8 @@ import { getSettings, setSettings, logEvent } from "../lib/backend";
 import { isGameRunning } from "../lib/steamPower";
 import type { Settings, TrailerSource } from "../lib/types";
 import { setPendingSettingsTab } from "../lib/settingsNav";
+import { steamScreensaverState, type SteamScreensaverState } from "../lib/steamScreensaver";
+import { showSteamScreensaverModal } from "./SteamScreensaverModal";
 
 const ROUTE = "/trailer-tv";
 const SETTINGS_ROUTE = "/trailer-tv-settings";
@@ -25,9 +27,13 @@ const SOURCE_OPTIONS: { data: TrailerSource; label: string }[] = [
 
 export function QamPanel() {
   const [settings, setLocal] = useState<Settings | null>(null);
+  const [steamSaver, setSteamSaver] = useState<SteamScreensaverState>(steamScreensaverState);
 
   useEffect(() => {
     void getSettings().then(setLocal);
+    // Re-read while the QAM is open so turning Steam's off clears the warning.
+    const t = window.setInterval(() => setSteamSaver(steamScreensaverState()), 2000);
+    return () => window.clearInterval(t);
   }, []);
 
   const update = async (partial: Partial<Settings>) => {
@@ -42,6 +48,19 @@ export function QamPanel() {
 
   return (
     <PanelSection title="Trailer TV">
+      {steamSaver.on && (
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            description="Steam's own screensaver is on. Trailer TV isn't compatible with it."
+            onClick={() =>
+              showSteamScreensaverModal(steamSaver, () => void update({ hideSteamScreensaverWarning: true }))
+            }
+          >
+            How to turn off Steam's screensaver
+          </ButtonItem>
+        </PanelSectionRow>
+      )}
       <PanelSectionRow>
         <ToggleField
           label="Enabled"
@@ -67,18 +86,19 @@ export function QamPanel() {
       </PanelSectionRow>
       <PanelSectionRow>
         <SliderField
-          label="Start after idle"
+          label="Start after idle (min)"
           description={
             settings.customIdleSeconds === 0
-              ? "0 = follow Steam's dim time. Set below your Steam dim so it fires first."
-              : `Starts after ${settings.customIdleSeconds}s idle (overrides Steam).`
+              ? "0 = follow Steam's dim time. Otherwise 5 to 60 minutes."
+              : `Starts after ${Math.round(settings.customIdleSeconds / 60)} min idle (overrides Steam).`
           }
-          value={settings.customIdleSeconds}
+          value={Math.round(settings.customIdleSeconds / 60)}
           min={0}
-          max={600}
-          step={15}
+          max={60}
+          step={1}
           showValue
-          onChange={(v) => void update({ customIdleSeconds: v })}
+          // 1-4 snap up to 5: the backend clamps the same way (5-60 min or 0).
+          onChange={(v) => void update({ customIdleSeconds: v === 0 ? 0 : Math.max(v, 5) * 60 })}
         />
       </PanelSectionRow>
       {/* Manual trigger: launches the player so you can watch the loaded trailers.

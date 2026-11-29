@@ -33,7 +33,16 @@ handles its own display. The plugin just keeps playing trailers until you press 
 | Enabled | Master on/off toggle |
 | Trailers | Source: Latest, Popular, Trending, or Random |
 | Play audio | Muted by default (a screensaver probably should not blare) |
-| Start after idle | How long before the screensaver fires (0 = follow Steam's dim timeout) |
+| Start after idle | 0 follows Steam's dim timeout. Otherwise 5 to 60 minutes |
+
+## Steam's own screensaver
+
+The October 13, 2026 Steam client added a built-in screensaver (it showed up in the
+September 9 beta first). It starts off the same idle timer as Trailer TV, so the two
+can't share the screen. When it's on, Trailer TV shows a popup once per session and a
+button in its Quick Access panel explaining how to turn it off: open Settings > Power and
+set "Start screensaver after" to Disabled under both "When On Battery and Idle" and
+"When Plugged In and Idle". Pick "Don't show again" in the popup if you want both.
 
 ## Lock screen
 

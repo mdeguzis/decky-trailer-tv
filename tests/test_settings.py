@@ -1,4 +1,8 @@
-from lib.settings import DEFAULT_SETTINGS, load_settings, save_settings
+import json
+
+import pytest
+
+from lib.settings import DEFAULT_SETTINGS, clamp_custom_idle, load_settings, save_settings
 
 
 def test_load_returns_defaults_when_missing(tmp_path):
@@ -20,3 +24,32 @@ def test_save_ignores_unknown_keys(tmp_path):
     loaded = load_settings(path)
     assert "bogus" not in loaded
     assert loaded["source"] == "latest"
+
+
+@pytest.mark.parametrize("value,expected", [
+    (0, 0), (-5, 0), (None, 0), ("junk", 0),
+    (15, 300), (299, 300), (300, 300), (900, 900), (3600, 3600), (7200, 3600),
+    ("600", 600),
+])
+def test_clamp_custom_idle_keeps_follow_steam_and_the_5_to_60_min_window(value, expected):
+    assert clamp_custom_idle(value) == expected
+
+
+def test_save_clamps_custom_idle_below_five_minutes(tmp_path):
+    path = tmp_path / "settings.json"
+    assert save_settings(path, {"customIdleSeconds": 60})["customIdleSeconds"] == 300
+    assert load_settings(path)["customIdleSeconds"] == 300
+
+
+def test_load_lifts_a_legacy_short_custom_idle(tmp_path):
+    # 0.7.0 and older allowed 15s steps; a saved 45s must not fire at 45s.
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"customIdleSeconds": 45}))
+    assert load_settings(path)["customIdleSeconds"] == 300
+
+
+def test_hide_steam_screensaver_warning_defaults_off_and_persists(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["hideSteamScreensaverWarning"] is False
+    save_settings(path, {"hideSteamScreensaverWarning": True})
+    assert load_settings(path)["hideSteamScreensaverWarning"] is True
