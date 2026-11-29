@@ -105,7 +105,7 @@ export function DebugSection() {
       <PanelSectionRow>
         <ToggleField
           label="Show store link"
-          description="A green store button on the player that opens the Steam store page for the trailer playing. While on, buttons work the bar instead of closing the screensaver; B closes it."
+          description="A green store button on the player that opens the Steam store page for the trailer playing, and a bookmark that adds it to your wishlist without leaving. While on, buttons work the bar instead of closing the screensaver; B closes it."
           checked={settings.showStoreLink}
           onChange={(v) => void update({ showStoreLink: v })}
         />

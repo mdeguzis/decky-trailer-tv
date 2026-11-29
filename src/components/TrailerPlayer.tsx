@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import { DialogButton, Focusable, Navigation } from "@decky/ui";
-import { FaPause, FaPlay, FaShoppingCart, FaStepBackward, FaStepForward } from "react-icons/fa";
+import { FaBookmark, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaStepBackward, FaStepForward } from "react-icons/fa";
+import { addToWishlist, isOnWishlist } from "../lib/wishlist";
 import { openStorePage } from "../lib/steamStore";
 import {
   getPlaylist,
@@ -76,7 +77,24 @@ const controlButton = (focused: boolean): React.CSSProperties => ({
   boxShadow: focused ? "0 0 0 2px #1a9fff" : "none",
 });
 
-type ControlId = "prev" | "pause" | "next" | "store";
+type ControlId = "prev" | "pause" | "next" | "store" | "wishlist";
+
+// Steam store's blue wishlist button (btnv6_blue_hoverfade).
+const wishlistButton = (focused: boolean): React.CSSProperties => ({
+  minWidth: 0,
+  width: 44,
+  height: 38,
+  padding: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  fontSize: 15,
+  border: "none",
+  borderRadius: 4,
+  background: focused ? "linear-gradient(-60deg, #417a9b 5%, #67c1f5 95%)" : "rgba(103, 193, 245, 0.2)",
+  color: focused ? "#ffffff" : "#67c1f5",
+  boxShadow: focused ? "0 0 0 2px #ffffff" : "none",
+});
 
 // Compact icon buttons in Steam's Game Mode blue: blue glyph on the dark slate,
 // solid blue with a white glyph when focused.
@@ -135,6 +153,9 @@ export function TrailerPlayer() {
   const controlsRef = useRef(false);
   const [paused, setPaused] = useState(false);
   const [focusedControl, setFocusedControl] = useState<ControlId | null>(null);
+  // Wishlist state of the playing game: null = unknown, and a short notice.
+  const [wishlisted, setWishlisted] = useState<boolean | null>(null);
+  const [wishlistNote, setWishlistNote] = useState<string | null>(null);
   // Store page to open once this route has unmounted (see openStore).
   const pendingStoreRef = useRef<number | null>(null);
   // Debug: what the playlist was built from (Settings > Debug > Show playlist info).
@@ -543,6 +564,45 @@ export function TrailerPlayer() {
 
   const showControls = !!settings?.showPlayerControls && clips.length > 0;
   const showStore = !!settings?.showStoreLink && !!current;
+
+  // Look up the playing game's wishlist state so the bookmark shows filled.
+  useEffect(() => {
+    setWishlisted(null);
+    setWishlistNote(null);
+    if (!showStore || !current) return;
+    let live = true;
+    const appid = current.appid;
+    void isOnWishlist(appid).then((on) => {
+      if (live) setWishlisted(on);
+    });
+    return () => {
+      live = false;
+    };
+  }, [showStore, current?.appid]);
+
+  const flashNote = (text: string) => {
+    setWishlistNote(text);
+    window.setTimeout(() => setWishlistNote((n) => (n === text ? null : n)), 2500);
+  };
+
+  const addWishlist = async () => {
+    if (!current) return;
+    const { appid, name } = current;
+    if (wishlisted) {
+      flashNote("Already on your wishlist");
+      return;
+    }
+    const r = await addToWishlist(appid);
+    logEvent(r.ok || (!r.ok && r.alreadyWishlisted) ? "INFO" : "WARNING", "player control: wishlist", {
+      appid, name, ...r, method: "Wishlist.AddToWishlist#1 via SharedConnection",
+    });
+    if (r.ok || r.alreadyWishlisted) {
+      setWishlisted(true);
+      flashNote(r.ok ? "Added to your wishlist" : "Already on your wishlist");
+    } else {
+      flashNote("Couldn't add to wishlist");
+    }
+  };
   const openStore = () => {
     if (!current) return;
     const appid = current.appid;
@@ -630,6 +690,24 @@ export function TrailerPlayer() {
             ))}
         </div>
       )}
+      {wishlistNote && (
+        <div
+          style={{
+            position: "absolute",
+            right: 40,
+            bottom: 96,
+            padding: "6px 12px",
+            borderRadius: 4,
+            background: "#171a21",
+            border: "1px solid rgba(255,255,255,0.12)",
+            color: "#67c1f5",
+            fontSize: 14,
+            pointerEvents: "none",
+          }}
+        >
+          {wishlistNote}
+        </div>
+      )}
       {(showControls || showStore) && (
         <Focusable
           flow-children="horizontal"
@@ -658,6 +736,16 @@ export function TrailerPlayer() {
             >
               <FaShoppingCart />
               Store
+            </TtButton>
+          )}
+          {showStore && (
+            <TtButton
+              style={wishlistButton(focusedControl === "wishlist")}
+              onFocus={() => setFocusedControl("wishlist")}
+              onBlur={() => setFocusedControl((f) => (f === "wishlist" ? null : f))}
+              onClick={() => void addWishlist()}
+            >
+              {wishlisted ? <FaBookmark /> : <FaRegBookmark />}
             </TtButton>
           )}
           {showControls && ([

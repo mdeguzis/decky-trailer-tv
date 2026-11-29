@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { buildAppidServicePacket, parseServiceReply, readVarintFields, wishlistResultFrom } from "./wishlist";
+
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+
+describe("buildAppidServicePacket", () => {
+  it("frames a ServiceMethodCallFromClient with the job name and appid", () => {
+    const pkt = buildAppidServicePacket("Wishlist.AddToWishlist#1", 1145360);
+    const dv = new DataView(pkt.buffer);
+    expect(dv.getUint32(0, true)).toBe((151 | 0x80000000) >>> 0);
+    const hlen = dv.getUint32(4, true);
+    const header = pkt.subarray(8, 8 + hlen);
+    expect(header[0]).toBe(0x62); // field 12, length-delimited
+    expect(new TextDecoder().decode(header.subarray(2))).toBe("Wishlist.AddToWishlist#1");
+    // body: field 1 varint 1145360 = 0x08 90 f4 45
+    expect(hex(pkt.subarray(8 + hlen))).toBe("0890f445");
+  });
+});
+
+describe("parseServiceReply + wishlistResultFrom", () => {
+  // Reply shape seen on the Deck: emsg 147, header with eresult (13), body field 1 = count.
+  const reply = (eresult: number, count?: number) => {
+    const header = [0x68, eresult, 0x10, 0x96, 0x01]; // 13=eresult, 2=session id
+    const body = count === undefined ? [] : [0x08, ...(count < 128 ? [count] : [(count & 0x7f) | 0x80, count >> 7])];
+    const out = new Uint8Array(8 + header.length + body.length);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, (147 | 0x80000000) >>> 0, true);
+    dv.setUint32(4, header.length, true);
+    out.set(header, 8);
+    out.set(body, 8 + header.length);
+    return out;
+  };
+
+  it("reads success with the new wishlist count", () => {
+    expect(wishlistResultFrom(parseServiceReply(reply(1, 1079)))).toEqual({ ok: true, count: 1079 });
+  });
+
+  it("treats eresult 2 as already wishlisted", () => {
+    expect(wishlistResultFrom(parseServiceReply(reply(2)))).toMatchObject({ ok: false, alreadyWishlisted: true, eresult: 2 });
+  });
+
+  it("reports any other eresult as a failure", () => {
+    expect(wishlistResultFrom(parseServiceReply(reply(15)))).toMatchObject({ ok: false, alreadyWishlisted: false, eresult: 15 });
+  });
+
+  it("rejects truncated replies", () => {
+    expect(() => parseServiceReply(new Uint8Array(4))).toThrow(/too short/);
+    const bad = reply(1, 5);
+    new DataView(bad.buffer).setUint32(4, 999, true);
+    expect(() => parseServiceReply(bad)).toThrow(/overruns/);
+  });
+
+  it("skips length-delimited and fixed fields", () => {
+    // field 1 fixed64, field 12 string "ab", field 13 varint 1
+    const msg = new Uint8Array([0x09, 1, 2, 3, 4, 5, 6, 7, 8, 0x62, 2, 0x61, 0x62, 0x68, 1]);
+    expect(readVarintFields(msg)).toEqual({ 13: 1 });
+  });
+});
