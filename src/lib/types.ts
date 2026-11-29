@@ -28,4 +28,6 @@ export interface Settings {
   tags: number[];
   /** Debug: show the playlist/tag info line under the trailer title. */
   showPlaylistInfo: boolean;
+  /** Load a small first batch of every source at startup so switching is instant. */
+  preloadPlaylists: boolean;
 }

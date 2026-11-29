@@ -17,6 +17,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "hideSteamScreensaverWarning": False,  # user picked "Don't show again"
     "tags": [],              # Steam tag ids for the "tags" source (any match)
     "showPlaylistInfo": False,  # debug: source/tags/origin line under the trailer title
+    "preloadPlaylists": True,   # load a small first batch of every source at startup
 }
 
 MAX_TAGS = 10

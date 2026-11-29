@@ -43,6 +43,14 @@ _DIM_DISABLED_SECONDS = 86400
 PLAYLIST_TTL_SECONDS = 6 * 60 * 60
 # How long to reuse a cached appid list before re-fetching SteamSpy/CDN.
 APPID_CACHE_TTL_SECONDS = 6 * 60 * 60
+# Soft preload: at startup, one small GetItems batch per source so switching
+# sources plays within a second. Sources run one after another with a gap so it
+# stays out of the way of the real build.
+PRELOAD_SOURCES = ("latest", "popular", "trending", "random", "tags", "foryou")
+PRELOAD_SIZE = 40
+PRELOAD_GAP_SECONDS = 2.0
+PRELOAD_WAIT_FOR_BUILD_SECONDS = 120
+
 # Steam's popular tag list barely changes; refetch daily for the picker.
 TAGS_CACHE_TTL_SECONDS = 24 * 60 * 60
 
@@ -81,6 +89,11 @@ class Plugin:
         self._foryou_counts: dict[str, int] = {}
         self._candidates_from_cache = False
         self._cached_origins: dict[int, str] = {}
+        # source key -> {"clips": [...], "foryou": {...}} from the soft preload.
+        self._preloaded: dict[str, dict[str, Any]] = {}
+        self._preloading = False
+        # Sources asked for while a preload pass was already running.
+        self._preload_queue: list[str] = []
         self._update_status: dict[str, Any] = _updater_make_status()
         self._update_lock = threading.Lock()
         self._update_cancel = threading.Event()
@@ -137,6 +150,7 @@ class Plugin:
         decky.logger.info("lock screen | has_pin=%s source=%s", lock.get("has_pin"), lock.get("source"))
         # Pre-warm the playlist so it's ready before the screensaver first fires.
         await self.refresh_playlist()
+        asyncio.create_task(self._preload_sources(PRELOAD_SOURCES))
 
     async def _unload(self) -> None:
         decky.logger.info("Trailer TV backend unloading")
@@ -191,7 +205,18 @@ class Plugin:
         source_changed = source != self._playlist_source
         full_rebuild = is_random or source_changed
 
-        if full_rebuild:
+        seeded = self._preloaded.pop(source, None) if full_rebuild else None
+        if seeded and settings.get("preloadPlaylists", True):
+            # Start from the preloaded batch so the player has something now;
+            # the fill below adds the rest and skips what is already here.
+            self._playlist = list(seeded["clips"])
+            if seeded.get("foryou"):
+                self._foryou_counts = dict(seeded["foryou"])
+            full_rebuild = False
+            decky.logger.info(
+                "refresh_playlist: seeded from preload | source=%s clips=%d", source, len(self._playlist),
+            )
+        elif full_rebuild:
             self._playlist = []
             decky.logger.info(
                 "refresh_playlist: full rebuild | source=%s reason=%s",
@@ -207,6 +232,58 @@ class Plugin:
         self._playlist_built_at = time.time()
         asyncio.create_task(self._fill_playlist_bg(source, settings, full_rebuild=full_rebuild))
         return self._playlist
+
+    async def _preload_sources(self, modes: tuple[str, ...] | list[str]) -> None:
+        """Soft preload: one small batch per source, one source at a time.
+
+        Skips the source already playing, Tags with nothing picked, and For you
+        before the frontend has sent the backlog (set_backlog preloads it then).
+        Failures are logged per source and never touch the live playlist.
+        """
+        if self._preloading:
+            # A pass is running; it picks these up before it finishes.
+            self._preload_queue.extend(m for m in modes if m not in self._preload_queue)
+            return
+        self._preloading = True
+        loop = asyncio.get_running_loop()
+        modes = list(modes)
+        try:
+            waited = 0.0
+            while self._playlist_building and waited < PRELOAD_WAIT_FOR_BUILD_SECONDS:
+                await asyncio.sleep(1)
+                waited += 1
+            while modes:
+                mode = modes.pop(0)
+                if not modes and self._preload_queue:
+                    modes, self._preload_queue = list(self._preload_queue), []
+                settings = load_settings(self._settings_path)
+                if not settings.get("preloadPlaylists", True):
+                    decky.logger.info("preload: disabled in settings, stopping")
+                    return
+                key = source_key({**settings, "source": mode})
+                if key == self._playlist_source or key in self._preloaded:
+                    continue
+                if mode == "tags" and not settings.get("tags"):
+                    continue
+                if mode == "foryou" and not self._backlog:
+                    continue
+                try:
+                    appids, origins, counts, _ = await self._get_candidates(key, {**settings, "source": mode})
+                    clips = await loop.run_in_executor(
+                        None, fetch_clips_batch, curl_json, appids[:PRELOAD_SIZE],
+                    )
+                    for clip in clips:
+                        if origins.get(clip["appid"]):
+                            clip["origin"] = origins[clip["appid"]]
+                    self._preloaded[key] = {"clips": clips, "foryou": counts}
+                    decky.logger.info(
+                        "preload: ready | source=%s candidates=%d clips=%d", key, len(appids), len(clips),
+                    )
+                except Exception as exc:  # noqa: BLE001 - one source failing must not stop the rest
+                    decky.logger.warning("preload: failed | source=%s err=%s", key, exc)
+                await asyncio.sleep(PRELOAD_GAP_SECONDS)
+        finally:
+            self._preloading = False
 
     async def get_playlist_info(self) -> dict[str, Any]:
         """What the current playlist was built from, for the debug overlay."""
@@ -241,6 +318,11 @@ class Plugin:
             "set_backlog | count=%d changed=%s foryou=%s building=%s",
             len(self._backlog), changed, foryou, self._playlist_building,
         )
+        if changed and not foryou and load_settings(self._settings_path).get("preloadPlaylists", True):
+            # The backlog only exists once the frontend sends it, so For you is
+            # preloaded here rather than at startup.
+            self._preloaded.pop("foryou", None)
+            asyncio.create_task(self._preload_sources(("foryou",)))
         if foryou and changed:
             if self._playlist_building:
                 # The startup pre-warm usually runs before the frontend sends this.
@@ -284,6 +366,44 @@ class Plugin:
             "total": self._playlist_candidates,
         }
 
+    async def _get_candidates(
+        self, source: str, settings: dict[str, Any],
+    ) -> tuple[list[int], dict[int, str], dict[str, int], bool]:
+        """(appids, origins, foryou counts, from_cache) for a source key.
+
+        Uses the disk appid cache (TTL = APPID_CACHE_TTL_SECONDS) except for
+        foryou, which depends on this session's backlog. Pure with respect to
+        the live playlist, so the preload can call it too.
+        """
+        loop = asyncio.get_running_loop()
+        mode = str(settings.get("source", "popular"))
+        appids = None if mode == "foryou" else self._load_appid_cache(source)
+        if appids is not None:
+            decky.logger.info("candidates: using cached appids | source=%s count=%d", source, len(appids))
+            return appids, dict(self._cached_origins), {}, True
+        steamid = await loop.run_in_executor(None, read_steamid64) if mode == "foryou" else None
+        tags = list(settings.get("tags") or [])
+        backlog = list(self._backlog)
+        decky.logger.info(
+            "candidates: fetching | source=%s tags=%s steamid_set=%s backlog=%d",
+            source, tags, bool(steamid), len(backlog),
+        )
+        origins: dict[int, str] = {}
+        appids = await loop.run_in_executor(
+            None,
+            lambda: get_candidate_appids(
+                curl_json, mode, tags=tags, steamid=steamid, backlog=backlog, origins=origins,
+            ),
+        )
+        raw_counts = origins.pop(-1, None)
+        counts: dict[str, int] = {}
+        if raw_counts:
+            wish, owned = (int(x) for x in raw_counts.split(","))
+            counts = {"wishlist": wish, "backlog": owned}
+        if mode != "foryou":
+            self._save_appid_cache(source, appids, origins)
+        return appids, origins, counts, False
+
     async def _fill_playlist_bg(
         self, source: str, settings: dict[str, Any], full_rebuild: bool = True,
     ) -> None:
@@ -297,38 +417,11 @@ class Plugin:
         self._playlist_candidates = 0
         loop = asyncio.get_running_loop()
         try:
-            # Use cached appids if available, else fetch and cache.
-            mode = str(settings.get("source", "popular"))
-            # foryou depends on the backlog the frontend sends this session, so
-            # it is never served from the disk cache.
-            appids = None if mode == "foryou" else self._load_appid_cache(source)
-            if appids is None:
-                steamid = await loop.run_in_executor(None, read_steamid64) if mode == "foryou" else None
-                tags = list(settings.get("tags") or [])
-                backlog = list(self._backlog)
-                decky.logger.info(
-                    "playlist_bg: fetching candidates | source=%s tags=%s steamid_set=%s backlog=%d",
-                    source, tags, bool(steamid), len(backlog),
-                )
-                origins: dict[int, str] = {}
-                appids = await loop.run_in_executor(
-                    None,
-                    lambda: get_candidate_appids(
-                        curl_json, mode, tags=tags, steamid=steamid, backlog=backlog, origins=origins,
-                    ),
-                )
-                counts = origins.pop(-1, None)
-                if counts:
-                    wish, owned = (int(x) for x in counts.split(","))
-                    self._foryou_counts = {"wishlist": wish, "backlog": owned}
-                self._origins = origins
-                self._candidates_from_cache = False
-                if mode != "foryou":
-                    self._save_appid_cache(source, appids, origins)
-            else:
-                decky.logger.info("playlist_bg: using cached appids | source=%s count=%d", source, len(appids))
-                self._origins = dict(self._cached_origins)
-                self._candidates_from_cache = True
+            appids, origins, counts, from_cache = await self._get_candidates(source, settings)
+            self._origins = origins
+            self._candidates_from_cache = from_cache
+            if counts:
+                self._foryou_counts = counts
 
             # For additive refresh: skip appids already represented in the playlist.
             if not full_rebuild:

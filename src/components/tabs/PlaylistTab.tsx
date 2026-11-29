@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { DialogButton, DropdownItem, PanelSectionRow } from "@decky/ui";
+import { DialogButton, DropdownItem, PanelSectionRow, ToggleField } from "@decky/ui";
 import {
   getPlaylist,
   refreshPlaylist,
@@ -23,12 +23,14 @@ export function PlaylistTab() {
   const [loading, setLoading] = useState(true);
   const [source, setSource] = useState<TrailerSource>("popular");
   const [tags, setTags] = useState<number[]>([]);
+  const [preload, setPreload] = useState(true);
   const pollRef = useRef<number | null>(null);
 
   useEffect(() => {
     void getSettings().then((s) => {
       setSource(s.source ?? "popular");
       setTags(s.tags ?? []);
+      setPreload(s.preloadPlaylists ?? true);
     });
   }, []);
 
@@ -112,6 +114,16 @@ export function PlaylistTab() {
               Choose tags ({tags.length} picked)
             </DialogButton>
           )}
+          <ToggleField
+            label="Preload playlists"
+            description="When the plugin starts, load a few trailers for every source so switching starts right away. Turn off to save data."
+            checked={preload}
+            onChange={(v) => {
+              setPreload(v);
+              logEvent("INFO", "playlist tab: preload toggled", { preloadPlaylists: v });
+              void setSettings({ preloadPlaylists: v });
+            }}
+          />
         </PanelSectionRow>
       }
       loading={loading}
