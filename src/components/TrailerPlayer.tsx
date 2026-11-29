@@ -93,8 +93,8 @@ export function TrailerPlayer() {
   const [loading, setLoading] = useState(true);
   const [buildStatus, setBuildStatus] = useState<BuildStatus | null>(null);
   const clipCountRef = useRef(0);
-  // Debug mode swaps "any input exits" for on-screen Prev / Pause / Next.
-  const debugRef = useRef(false);
+  // "Show player controls" swaps "any input exits" for Prev / Pause / Next.
+  const controlsRef = useRef(false);
   const [paused, setPaused] = useState(false);
   const [focusedControl, setFocusedControl] = useState<ControlId | null>(null);
   // Debug: what the playlist was built from (Settings > Debug > Show playlist info).
@@ -118,8 +118,8 @@ export function TrailerPlayer() {
     const exit = (source: string) => {
       // Ignore our own injected uinput nudge (the "input TT ignores").
       if (exited || Date.now() < armAt || exitSuppressed()) return;
-      // Debug: input drives the controls instead; B (onCancelButton) leaves.
-      if (debugRef.current) return;
+      // Controls on: input drives them instead; B (onCancelButton) leaves.
+      if (controlsRef.current) return;
       exited = true;
       logEvent("INFO", "screensaver exited by input", { source, lockPending: hasPinRef.current });
       // Lock via Steam's client-side PIN overlay (window.securitystore). The old
@@ -372,8 +372,8 @@ export function TrailerPlayer() {
   }, [clips.length]);
 
   useEffect(() => {
-    debugRef.current = !!settings?.debug;
-  }, [settings?.debug]);
+    controlsRef.current = !!settings?.showPlayerControls;
+  }, [settings?.showPlayerControls]);
 
   useEffect(() => {
     const v = videoRef.current;
@@ -492,24 +492,24 @@ export function TrailerPlayer() {
     };
   }, [current, clips.length, settings]);
 
-  const debugControls = !!settings?.debug && clips.length > 0;
+  const showControls = !!settings?.showPlayerControls && clips.length > 0;
   const step = (dir: "prev" | "next") => {
     setIndex((i) => (dir === "next" ? nextIndex(i, clips.length) : prevIndex(i, clips.length)));
-    logEvent("INFO", `debug control: ${dir}`, { from: index, total: clips.length });
+    logEvent("INFO", `player control: ${dir}`, { from: index, total: clips.length });
   };
   const togglePause = () => {
     const v = videoRef.current;
     if (!v) return;
-    if (v.paused) void v.play().catch((e) => logEvent("WARNING", "debug control: play failed", { error: String(e) }));
+    if (v.paused) void v.play().catch((e) => logEvent("WARNING", "player control: play failed", { error: String(e) }));
     else v.pause();
-    logEvent("INFO", "debug control: pause toggled", { pausedBefore: v.paused, appid: current?.appid });
+    logEvent("INFO", "player control: pause toggled", { pausedBefore: v.paused, appid: current?.appid });
   };
 
   return (
     <div
       style={{ position: "fixed", inset: 0, background: "black", zIndex: 99999 }}
       onClick={() => {
-        if (!debugRef.current) Navigation.NavigateBack();
+        if (!controlsRef.current) Navigation.NavigateBack();
       }}
     >
       <video
@@ -566,7 +566,7 @@ export function TrailerPlayer() {
             ))}
         </div>
       )}
-      {debugControls && (
+      {showControls && (
         <Focusable
           flow-children="horizontal"
           onCancelButton={() => Navigation.NavigateBack()}

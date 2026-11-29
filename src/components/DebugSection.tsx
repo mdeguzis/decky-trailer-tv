@@ -94,6 +94,14 @@ export function DebugSection() {
           onChange={(v) => void update({ showPlaylistInfo: v })}
         />
       </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Show player controls"
+          description="Prev, Pause and Next at the bottom right of the player. While on, buttons work the controls instead of closing the screensaver; B closes it."
+          checked={settings.showPlayerControls}
+          onChange={(v) => void update({ showPlayerControls: v })}
+        />
+      </PanelSectionRow>
       {settings.debug && (
         <>
           <PanelSectionRow>

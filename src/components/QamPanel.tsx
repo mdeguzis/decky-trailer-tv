@@ -194,6 +194,14 @@ export function QamPanel() {
           onChange={(v) => void update({ showPlaylistInfo: v })}
         />
       </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Show player controls"
+          description="Prev, Pause and Next on the player. Buttons work the controls instead of closing it; B closes."
+          checked={settings.showPlayerControls}
+          onChange={(v) => void update({ showPlayerControls: v })}
+        />
+      </PanelSectionRow>
     </PanelSection>
   );
 }

@@ -18,6 +18,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "tags": [],              # Steam tag ids for the "tags" source (any match)
     "showPlaylistInfo": False,  # debug: source/tags/origin line under the trailer title
     "preloadPlaylists": True,   # load a small first batch of every source at startup
+    "showPlayerControls": False,  # Prev / Pause / Next on the player; input no longer exits
 }
 
 MAX_TAGS = 10
