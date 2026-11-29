@@ -23,7 +23,7 @@ if _PLUGIN_DIR not in sys.path:
 import decky  # type: ignore[import-untyped]  # pylint: disable=import-error
 from lib.backlight import read_backlight
 from lib.http_client import curl_json
-from lib.playlist import get_candidate_appids, fetch_clip
+from lib.playlist import GETITEMS_BATCH, fetch_clips_batch, get_candidate_appids
 from lib.plugin_logging import get_log_contents as _get_log_contents, log_frontend_event
 from lib.plugin_updater import (
     check_for_update as _updater_check,
@@ -299,18 +299,17 @@ class Plugin:
 
             self._playlist_candidates = len(self._playlist) + len(appids)
             decky.logger.info("playlist_bg: got %d candidates | source=%s full=%s", len(appids), source, full_rebuild)
-            for appid in appids:
-                try:
-                    clip = await loop.run_in_executor(None, fetch_clip, curl_json, appid)
-                except Exception as exc:  # noqa: BLE001
-                    decky.logger.debug("playlist_bg: fetch failed | appid=%d err=%s", appid, exc)
-                    continue
-                if clip:
-                    self._playlist.append(clip)
-                    decky.logger.debug(
-                        "playlist_bg: clip added | appid=%d name=%s count=%d",
-                        appid, clip.get("name"), len(self._playlist),
-                    )
+            # One GetItems call per GETITEMS_BATCH apps (it falls back to
+            # appdetails per app if GetItems fails). Clips are appended after
+            # each batch so the player can start on the first one.
+            for i in range(0, len(appids), GETITEMS_BATCH):
+                batch = appids[i:i + GETITEMS_BATCH]
+                clips = await loop.run_in_executor(None, fetch_clips_batch, curl_json, batch)
+                self._playlist.extend(clips)
+                decky.logger.info(
+                    "playlist_bg: batch done | batch=%d/%d clips=%d total=%d",
+                    i // GETITEMS_BATCH + 1, -(-len(appids) // GETITEMS_BATCH), len(clips), len(self._playlist),
+                )
         except Exception as exc:  # noqa: BLE001
             decky.logger.error("playlist_bg: fatal error | source=%s err=%s", source, exc)
         finally:

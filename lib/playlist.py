@@ -252,3 +252,121 @@ def parse_trailer(appdetails: dict[str, Any], appid: int) -> dict[str, Any] | No
         "hls_url": hls_url,
         "thumbnail": chosen.get("thumbnail") or data.get("header_image"),
     }
+
+
+# --- Batched trailer fetch (IStoreBrowseService/GetItems) -------------------
+#
+# One keyless call covers up to 200 apps, vs one appdetails call per app (and
+# appdetails is widely reported to rate-limit around 200 requests / 5 min).
+# Verified 2026-11-29: the hls_h264 cdn_path below + TRAILER_CDN is the exact
+# URL appdetails returns as movies[].hls_h264, and screenshot_medium +
+# THUMB_CDN is its movies[].thumbnail, so the player sees the same clip shape.
+
+GETITEMS_URL = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={payload}"
+TRAILER_CDN = "https://video.akamai.steamstatic.com/store_trailers/"
+THUMB_CDN = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/"
+GETITEMS_BATCH = 100
+_GETITEMS_GAME_TYPE = 0
+# appdetails blocked required_age >= 18; GetItems has no required_age, only the
+# ESRB / PEGI rating. These are the adults-only ratings.
+_ADULT_RATINGS = frozenset({"ao", "18"})
+
+
+def getitems_url(appids: Iterable[int]) -> str:
+    """GetItems request for these apps with trailers + name/type."""
+    import json  # pylint: disable=import-outside-toplevel
+    from urllib.parse import quote  # pylint: disable=import-outside-toplevel
+
+    payload = {
+        "ids": [{"appid": int(a)} for a in appids],
+        "context": {"language": "english", "country_code": "US"},
+        "data_request": {"include_trailers": True, "include_basic_info": True, "include_ratings": True},
+    }
+    return GETITEMS_URL.format(payload=quote(json.dumps(payload, separators=(",", ":"))))
+
+
+def _is_adult_item(item: dict[str, Any]) -> bool:
+    ids = item.get("content_descriptorids") or []
+    if any(isinstance(i, int) and i in _ADULT_DESCRIPTOR_IDS for i in ids):
+        return True
+    rating = str((item.get("game_rating") or {}).get("rating") or "").lower()
+    return rating in _ADULT_RATINGS
+
+
+def parse_getitems_clip(item: dict[str, Any]) -> dict[str, Any] | None:
+    """One GetItems store_item to a clip {appid, name, hls_url, thumbnail}, or None.
+
+    Same rules as parse_trailer: games only, never adult content, HLS only.
+    Prefers a trailer Steam marks all_ages, then the first with an HLS stream.
+    """
+    appid = item.get("appid")
+    if not isinstance(appid, int) or item.get("type") != _GETITEMS_GAME_TYPE:
+        return None
+    if _is_adult_item(item):
+        logger.info(
+            "parse_getitems_clip: blocked adult content | appid=%s name=%s descriptors=%s rating=%s",
+            appid, item.get("name"), item.get("content_descriptorids"),
+            (item.get("game_rating") or {}).get("rating"),
+        )
+        return None
+    trailers = (item.get("trailers") or {}).get("highlights") or []
+    playable = []
+    for trailer in trailers:
+        if not isinstance(trailer, dict):
+            continue
+        hls = next(
+            (a.get("cdn_path") for a in trailer.get("adaptive_trailers") or []
+             if isinstance(a, dict) and a.get("encoding") == "hls_h264" and a.get("cdn_path")),
+            None,
+        )
+        if hls:
+            playable.append((trailer, hls))
+    if not playable:
+        return None
+    trailer, hls = next(((t, h) for t, h in playable if t.get("all_ages")), playable[0])
+    thumb = trailer.get("screenshot_medium") or trailer.get("screenshot_full")
+    return {
+        "appid": appid,
+        "name": item.get("name") or f"App {appid}",
+        "hls_url": TRAILER_CDN + hls,
+        "thumbnail": THUMB_CDN + thumb if thumb else None,
+    }
+
+
+def fetch_clips_batch(fetch_json: FetchJson, appids: list[int]) -> list[dict[str, Any]]:
+    """Clips for a batch of apps in one GetItems call, in the order asked.
+
+    A failed GetItems call falls back to one appdetails call per app (logged),
+    so a GetItems outage slows the build instead of emptying it. Per-app
+    appdetails failures are skipped, the same as the old loop.
+    """
+    if not appids:
+        return []
+    try:
+        data = fetch_json(getitems_url(appids))
+        items = (data.get("response") or {}).get("store_items") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            raise ValueError(f"GetItems: no store_items in response ({type(data).__name__})")
+    except Exception as exc:  # noqa: BLE001 - degrade to the per-app path, loudly
+        logger.warning(
+            "fetch_clips_batch: GetItems failed, falling back to appdetails | batch=%d err=%s",
+            len(appids), exc,
+        )
+        clips = []
+        for appid in appids:
+            try:
+                clip = fetch_clip(fetch_json, appid)
+            except Exception as inner:  # noqa: BLE001
+                logger.debug("fetch_clips_batch: appdetails failed | appid=%d err=%s", appid, inner)
+                continue
+            if clip:
+                clips.append(clip)
+        return clips
+
+    by_id = {i.get("appid"): i for i in items if isinstance(i, dict)}
+    clips = [c for c in (parse_getitems_clip(by_id[a]) for a in appids if a in by_id) if c]
+    logger.info(
+        "fetch_clips_batch: GetItems | asked=%d returned=%d clips=%d",
+        len(appids), len(by_id), len(clips),
+    )
+    return clips
