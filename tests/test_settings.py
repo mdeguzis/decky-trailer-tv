@@ -48,13 +48,6 @@ def test_load_lifts_a_legacy_short_custom_idle(tmp_path):
     assert load_settings(path)["customIdleSeconds"] == 300
 
 
-def test_hide_steam_screensaver_warning_defaults_off_and_persists(tmp_path):
-    path = tmp_path / "settings.json"
-    assert load_settings(path)["hideSteamScreensaverWarning"] is False
-    save_settings(path, {"hideSteamScreensaverWarning": True})
-    assert load_settings(path)["hideSteamScreensaverWarning"] is True
-
-
 def test_show_player_controls_defaults_off_and_persists(tmp_path):
     path = tmp_path / "settings.json"
     assert load_settings(path)["showPlayerControls"] is False

@@ -12,8 +12,7 @@ import { getSettings, setSettings, logEvent } from "../lib/backend";
 import { isGameRunning } from "../lib/steamPower";
 import type { Settings, TrailerSource } from "../lib/types";
 import { setPendingSettingsTab } from "../lib/settingsNav";
-import { steamScreensaverState, stillOnLabel, type SteamScreensaverState } from "../lib/steamScreensaver";
-import { showSteamScreensaverModal } from "./SteamScreensaverModal";
+import { SteamScreensaverNotice } from "./SteamScreensaverNotice";
 import { showTagPicker } from "./TagPickerModal";
 import { RestartNeededRow } from "./RestartNeededRow";
 import { SOURCE_OPTIONS } from "../lib/sources";
@@ -25,13 +24,9 @@ const SETTINGS_ROUTE = "/trailer-tv-settings";
 
 export function QamPanel() {
   const [settings, setLocal] = useState<Settings | null>(null);
-  const [steamSaver, setSteamSaver] = useState<SteamScreensaverState>(steamScreensaverState);
 
   useEffect(() => {
     void getSettings().then(setLocal);
-    // Re-read while the QAM is open so turning Steam's off clears the warning.
-    const t = window.setInterval(() => setSteamSaver(steamScreensaverState()), 2000);
-    return () => window.clearInterval(t);
   }, []);
 
   const update = async (partial: Partial<Settings>) => {
@@ -47,19 +42,7 @@ export function QamPanel() {
   return (
     <PanelSection title="Trailer TV">
       <RestartNeededRow />
-      {steamSaver.on && (
-        <PanelSectionRow>
-          <ButtonItem
-            layout="below"
-            description={`Steam's own screensaver is on ${stillOnLabel(steamSaver)}. Trailer TV isn't compatible with it.`}
-            onClick={() =>
-              showSteamScreensaverModal(steamSaver, () => void update({ hideSteamScreensaverWarning: true }))
-            }
-          >
-            How to turn off Steam's screensaver
-          </ButtonItem>
-        </PanelSectionRow>
-      )}
+      <SteamScreensaverNotice />
       <PanelSectionRow>
         <ToggleField
           label="Enabled"

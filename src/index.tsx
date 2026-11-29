@@ -4,9 +4,8 @@ import { FaTv } from "react-icons/fa";
 import { TrailerPlayer } from "./components/TrailerPlayer";
 import { QamPanel } from "./components/QamPanel";
 import { SettingsPage } from "./components/SettingsPage";
-import { getSettings, setSettings, getDimSettings, logEvent } from "./lib/backend";
+import { getSettings, getDimSettings, logEvent } from "./lib/backend";
 import { steamScreensaverState, type SteamScreensaverState } from "./lib/steamScreensaver";
-import { showSteamScreensaverModal } from "./components/SteamScreensaverModal";
 import { sendBacklog } from "./lib/backlog";
 import { startSteamSpy } from "./lib/steamSpy";
 import {
@@ -73,12 +72,9 @@ function startIdleWatcher() {
   let dimAc: number | null = null;
   let lastLoggedIdle = -1;
   let lastScreensaverKey = ""; // log Steam screensaver changes once, not per poll
-  let warnedThisSession = false;
-  let hideScreensaverWarning = false;
 
   // Steam's own screensaver (2026-10-13 client) runs off the same idle timer as
-  // ours. Log every change, and pop the "turn it off" dialog once per session
-  // while it is on, unless the user said not to.
+  // ours. Log every change; the warning itself is text in the QAM and Settings.
   const checkSteamScreensaver = () => {
     const ss: SteamScreensaverState = steamScreensaverState();
     const key = `${ss.supported}|${ss.on}|${ss.onAC}|${ss.acSec}|${ss.batterySec}|${ss.currentId}`;
@@ -91,16 +87,6 @@ function startIdleWatcher() {
       });
     }
     window.__TRAILER_TV_STEAM_SCREENSAVER__ = ss;
-    if (!ss.on || warnedThisSession || hideScreensaverWarning || !enabled) return;
-    warnedThisSession = true;
-    logEvent("INFO", "steam screensaver warning shown", { acSec: ss.acSec, batterySec: ss.batterySec });
-    showSteamScreensaverModal(ss, () => {
-      hideScreensaverWarning = true;
-      logEvent("INFO", "steam screensaver warning hidden by user", {});
-      void setSettings({ hideSteamScreensaverWarning: true }).catch((e) =>
-        logEvent("WARNING", "saving hideSteamScreensaverWarning failed", { reason: String(e) }),
-      );
-    });
   };
 
   // Backlight-dim seconds for the current power source.
@@ -137,7 +123,6 @@ function startIdleWatcher() {
         fallbackSeconds = s.idleSeconds ?? FALLBACK_IDLE_SECONDS;
         dimBattery = dim.battery;
         dimAc = dim.ac;
-        hideScreensaverWarning = s.hideSteamScreensaverWarning ?? false;
         logIdleIfChanged();
         checkSteamScreensaver();
       })

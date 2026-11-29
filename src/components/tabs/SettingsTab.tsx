@@ -30,6 +30,7 @@ import { updateView } from "../../lib/updateUi";
 import { showReleaseNotesModal } from "../ReleaseNotesModal";
 import { DebugSection } from "../DebugSection";
 import { RestartNeededRow } from "../RestartNeededRow";
+import { SteamScreensaverNotice } from "../SteamScreensaverNotice";
 
 const PLUGIN_NAME = "decky-trailer-tv";
 const TITLE = "Trailer TV";
@@ -218,6 +219,7 @@ export function SettingsTab() {
         </div>
 
         <RestartNeededRow />
+        <SteamScreensaverNotice />
         {view.notice === "error-check" && (
           <div style={noticeStyle("#ef5350")}>{checkResult?.error ?? "Failed to check for updates."}</div>
         )}

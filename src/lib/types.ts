@@ -23,7 +23,6 @@ export interface Settings {
   debug: boolean;
   keepAwakeStrategy: KeepAwakeStrategy;
   updateChannel: UpdateChannel;
-  hideSteamScreensaverWarning: boolean;
   /** Steam tag ids for the "tags" source; any match plays. */
   tags: number[];
   /** Debug: show the playlist/tag info line under the trailer title. */
