@@ -68,12 +68,33 @@ def source_key(settings: dict[str, Any]) -> str:
     return source
 
 
+def read_build_stamp(plugin_dir: str) -> dict[str, str]:
+    """{"commit", "version"} of the files on disk (.build-commit, package.json)."""
+    stamp = {"commit": "", "version": ""}
+    try:
+        with open(os.path.join(plugin_dir, ".build-commit"), "r", encoding="utf-8") as f:
+            stamp["commit"] = f.read().strip()
+    except OSError:
+        pass
+    try:
+        with open(os.path.join(plugin_dir, "package.json"), "r", encoding="utf-8") as f:
+            stamp["version"] = str(json.load(f).get("version") or "")
+    except (OSError, ValueError):
+        pass
+    return stamp
+
+
 class Plugin:
     """Backend API for Trailer TV."""
 
     def __init__(self) -> None:
         runtime = Path(decky.DECKY_PLUGIN_RUNTIME_DIR)
         runtime.mkdir(parents=True, exist_ok=True)
+        # What this Python process was started from. An update rewrites the files
+        # on disk, but Decky's hot reload only reloads the frontend, so compare
+        # against the disk later to spot a stale backend (seen on Bazzite
+        # 2026-11-29: new UI, old backend silently dropping new settings).
+        self._loaded_stamp = read_build_stamp(getattr(decky, "DECKY_PLUGIN_DIR", _PLUGIN_DIR))
         self._runtime = runtime
         self._settings_path = runtime / "settings.json"
         self._playlist_path = runtime / "playlist.json"
@@ -476,6 +497,16 @@ class Plugin:
     async def get_plugin_version(self) -> str:
         """Return the version string Decky knows about."""
         return getattr(decky, "DECKY_PLUGIN_VERSION", "unknown")
+
+    async def get_runtime_status(self) -> dict[str, Any]:
+        """Whether the running backend matches the files on disk."""
+        disk = read_build_stamp(getattr(decky, "DECKY_PLUGIN_DIR", _PLUGIN_DIR))
+        stale = disk != self._loaded_stamp and any(disk.values())
+        if stale:
+            decky.logger.warning(
+                "runtime status: backend is stale | loaded=%s disk=%s", self._loaded_stamp, disk,
+            )
+        return {"loaded": self._loaded_stamp, "disk": disk, "restart_needed": stale}
 
     async def get_build_commit(self) -> str:
         """Return the git commit SHA baked into this build (.build-commit).

@@ -15,6 +15,7 @@ import { setPendingSettingsTab } from "../lib/settingsNav";
 import { steamScreensaverState, stillOnLabel, type SteamScreensaverState } from "../lib/steamScreensaver";
 import { showSteamScreensaverModal } from "./SteamScreensaverModal";
 import { showTagPicker } from "./TagPickerModal";
+import { RestartNeededRow } from "./RestartNeededRow";
 import { SOURCE_OPTIONS } from "../lib/sources";
 import { sendBacklog } from "../lib/backlog";
 
@@ -45,6 +46,7 @@ export function QamPanel() {
 
   return (
     <PanelSection title="Trailer TV">
+      <RestartNeededRow />
       {steamSaver.on && (
         <PanelSectionRow>
           <ButtonItem

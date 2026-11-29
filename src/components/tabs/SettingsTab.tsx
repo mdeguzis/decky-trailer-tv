@@ -29,6 +29,7 @@ import { triggerReload } from "../../lib/updateReload";
 import { updateView } from "../../lib/updateUi";
 import { showReleaseNotesModal } from "../ReleaseNotesModal";
 import { DebugSection } from "../DebugSection";
+import { RestartNeededRow } from "../RestartNeededRow";
 
 const PLUGIN_NAME = "decky-trailer-tv";
 const TITLE = "Trailer TV";
@@ -216,6 +217,7 @@ export function SettingsTab() {
           </div>
         </div>
 
+        <RestartNeededRow />
         {view.notice === "error-check" && (
           <div style={noticeStyle("#ef5350")}>{checkResult?.error ?? "Failed to check for updates."}</div>
         )}

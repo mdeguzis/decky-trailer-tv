@@ -90,6 +90,12 @@ export const getUpdateStatus = callable<[], UpdateStatus>("get_update_status");
 export const cancelUpdate = callable<[], { ok: boolean }>("cancel_update");
 export const restartPluginLoader = callable<[], { ok: boolean }>("restart_plugin_loader");
 
+export interface BuildStamp { commit: string; version: string; }
+/** restart_needed: the files on disk are newer than the running backend. */
+export const getRuntimeStatus = callable<[], { loaded: BuildStamp; disk: BuildStamp; restart_needed: boolean }>(
+  "get_runtime_status",
+);
+
 /** One release row for the release-notes carousel. */
 export interface ReleaseRow {
   version: string;
