@@ -1,10 +1,21 @@
+// Settings tab: the plugin update block, laid out and behaving like
+// decky-proton-pulse's (GeneralSettingsTab "Plugin Update"):
+//   - header "Check for Updates" with the installed version + commit at right
+//   - one colored status line (up to date / available / progress / error)
+//   - a channel dropdown beside ONE action button that walks
+//     Check for Updates -> Update to X -> Installing... -> Restart plugin
+//     (or "Downgrade to X" when the channel's latest is older)
+//   - Y opens the release notes anywhere on the tab; a Release Notes button
+//     appears while an update is waiting
+// Installing stages the files; the user restarts on their own time.
+
 import { useEffect, useRef, useState } from "react";
-import { PanelSection, PanelSectionRow, ButtonItem, DropdownItem } from "@decky/ui";
+import { DialogButton, Dropdown, Focusable } from "@decky/ui";
+import { toaster } from "@decky/api";
 import {
   checkForUpdate,
   applyUpdate,
   getUpdateStatus,
-  cancelUpdate,
   getSettings,
   setSettings,
   getPluginVersion,
@@ -15,45 +26,53 @@ import type { UpdateCheckResult, UpdateStatus } from "../../lib/backend";
 import type { UpdateChannel } from "../../lib/types";
 import { formatVersion } from "../../lib/formatVersion";
 import { triggerReload } from "../../lib/updateReload";
+import { updateView } from "../../lib/updateUi";
 import { showReleaseNotesModal } from "../ReleaseNotesModal";
 import { DebugSection } from "../DebugSection";
 
 const PLUGIN_NAME = "decky-trailer-tv";
+const TITLE = "Trailer TV";
+const CHECK_TIMEOUT_MS = 20000;
 
-const CHANNEL_OPTIONS = [
+const CHANNEL_OPTIONS: { data: UpdateChannel; label: string }[] = [
   { data: "release", label: "Release" },
   { data: "pre-release", label: "Pre-release" },
   { data: "developer", label: "Developer (rolling)" },
 ];
 
-type Channel = UpdateChannel;
+// Same section chrome as proton-pulse's sectionStyle().
+const sectionStyle: React.CSSProperties = {
+  margin: 0,
+  padding: "16px 0 18px",
+  borderTop: "1px solid rgba(255,255,255,0.07)",
+  overflow: "hidden",
+};
+const noticeStyle = (color: string): React.CSSProperties => ({ fontSize: 11, color, marginBottom: 8 });
+
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((_, reject) => window.setTimeout(() => reject(new Error(`${what} timed out after ${ms / 1000}s`)), ms)),
+  ]);
+}
 
 export function SettingsTab() {
-  const [channel, setChannel] = useState<Channel>("release");
+  const [channel, setChannel] = useState<UpdateChannel>("release");
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<UpdateCheckResult | null>(null);
-  const [installing, setInstalling] = useState(false);
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [reloading, setReloading] = useState(false);
   const [version, setVersion] = useState("...");
   const [buildCommit, setBuildCommit] = useState("");
   const pollRef = useRef<number | null>(null);
 
-  // Load the persisted channel so it survives reopening the page.
   useEffect(() => {
     void getSettings().then((s) => {
       if (s.updateChannel) setChannel(s.updateChannel);
     });
-    void getPluginVersion().then(setVersion).catch(() => {});
-    void getBuildCommit().then(setBuildCommit).catch(() => {});
+    void getPluginVersion().then(setVersion).catch(() => setVersion("?"));
+    void getBuildCommit().then(setBuildCommit).catch(() => setBuildCommit(""));
   }, []);
-
-  const selectChannel = (next: Channel) => {
-    setChannel(next);
-    setCheckResult(null);
-    void setSettings({ updateChannel: next });
-    logEvent("INFO", "update channel changed", { channel: next });
-  };
 
   const stopPoll = () => {
     if (pollRef.current !== null) {
@@ -61,37 +80,45 @@ export function SettingsTab() {
       pollRef.current = null;
     }
   };
+  useEffect(() => () => stopPoll(), []);
 
   const startPoll = () => {
     stopPoll();
     pollRef.current = window.setInterval(() => {
-      void getUpdateStatus().then((s) => {
-        setStatus(s);
-        if (s.state !== "running") {
+      getUpdateStatus()
+        .then((s) => {
+          setStatus(s);
+          if (s.state === "running") return;
           stopPoll();
-          setInstalling(false);
-          logEvent("INFO", "update finished", { state: s.state, version: s.version, error: s.error });
-          // Don't auto-reload. The new files are staged; let the user restart on
-          // their own time via the "Restart plugin" button (matches
-          // decky-proton-pulse). Restarting mid-playback would be jarring.
-        }
-      });
-    }, 1000);
+          logEvent(s.state === "error" ? "ERROR" : "INFO", "update finished", {
+            state: s.state, version: s.version, error: s.error,
+          });
+          if (s.state === "error") toaster.toast({ title: TITLE, body: `Update failed: ${s.error}` });
+        })
+        .catch((e) => logEvent("WARNING", "get_update_status poll error", { error: String(e) }));
+    }, 2000);
   };
 
-  useEffect(() => () => stopPoll(), []);
+  const selectChannel = (next: UpdateChannel) => {
+    setChannel(next);
+    setCheckResult(null);
+    setStatus(null);
+    void setSettings({ updateChannel: next });
+    logEvent("INFO", "update channel changed", { channel: next });
+  };
 
   const handleCheck = async () => {
     setChecking(true);
     setCheckResult(null);
     try {
-      const result = await checkForUpdate(channel);
+      const result = await withTimeout(checkForUpdate(channel), CHECK_TIMEOUT_MS, "check_for_update");
       setCheckResult(result);
       logEvent("INFO", "check_for_update result", {
-        has_update: result.has_update,
-        latest: result.latest_version,
-        channel,
+        success: result.success, has_update: result.has_update, latest: result.latest_version, channel,
       });
+    } catch (e) {
+      logEvent("WARNING", "check_for_update failed", { error: String(e), channel });
+      setCheckResult({ success: false, current_version: version, error: "Failed to check for updates." });
     } finally {
       setChecking(false);
     }
@@ -99,184 +126,145 @@ export function SettingsTab() {
 
   const handleInstall = async () => {
     if (!checkResult?.zip_url || !checkResult.latest_version) return;
-    setInstalling(true);
-    setStatus(null);
-    const result = await applyUpdate(checkResult.zip_url, checkResult.latest_version);
+    logEvent("INFO", "starting plugin update", { version: checkResult.latest_version, zip_url: checkResult.zip_url });
+    const result = await applyUpdate(checkResult.zip_url, checkResult.latest_version).catch((e) => ({
+      ok: false, error: String(e),
+    }));
     if (!result.ok) {
-      setInstalling(false);
       logEvent("ERROR", "apply_update rejected", { error: result.error });
+      toaster.toast({ title: TITLE, body: `Update failed: ${result.error}` });
       return;
     }
+    // Show the progress line right away instead of waiting for the first poll.
+    setStatus({
+      state: "running", stage: "downloading", downloaded_bytes: 0, total_bytes: null,
+      progress_fraction: null, version: checkResult.latest_version, error: null,
+      started_at: Math.round(Date.now() / 1000), finished_at: null,
+    });
     startPoll();
   };
 
-  const handleCancel = async () => {
-    await cancelUpdate();
-    stopPoll();
-    setInstalling(false);
-  };
-
-  // Restart the plugin to apply a staged update, triggered by the user on their
-  // own time. Mirrors decky-proton-pulse: install stages the files, the user
-  // restarts when ready. If reload/restart succeeds the page goes away on its own.
-  const handleRestartPlugin = async () => {
+  const handleRestart = async () => {
     setReloading(true);
     const outcome = await triggerReload(PLUGIN_NAME);
     logEvent("INFO", "restart plugin requested", { outcome });
     if (outcome === "failed") {
       setReloading(false);
+      toaster.toast({ title: TITLE, body: "Could not auto-restart. Restart Decky Loader or Steam manually." });
     }
   };
 
-  const updateApplied = status?.state === "success";
+  const view = updateView(channel, checkResult, status, buildCommit);
+  const pct = status?.progress_fraction != null ? Math.round(status.progress_fraction * 100) : null;
+  const latest = formatVersion(checkResult?.latest_version);
 
-  // Seed the release-notes carousel with the pending release after a check;
-  // otherwise load channel history.
   const openReleaseNotes = () => {
-    if (checkResult?.success && checkResult.has_update && checkResult.release_notes) {
-      showReleaseNotesModal({
-        channel,
-        initial: {
-          version: checkResult.latest_version ?? "",
-          body: checkResult.release_notes ?? "",
-          releaseUrl: checkResult.release_url,
-          publishedAt: checkResult.published_at,
-          isPrerelease: channel === "pre-release",
-          isDeveloper: channel === "developer",
-        },
-      });
-    } else {
-      showReleaseNotesModal({ channel });
-    }
-    logEvent("INFO", "release notes opened", { channel, seeded: !!checkResult?.has_update });
+    const pending = checkResult?.success && view.action === "update" && checkResult.release_notes;
+    showReleaseNotesModal(
+      pending
+        ? {
+            channel,
+            initial: {
+              version: checkResult!.latest_version ?? "",
+              body: checkResult!.release_notes ?? "",
+              releaseUrl: checkResult!.release_url,
+              publishedAt: checkResult!.published_at,
+              isPrerelease: channel === "pre-release",
+              isDeveloper: channel === "developer",
+            },
+          }
+        : { channel },
+    );
+    logEvent("INFO", "release notes opened", { channel, seeded: !!pending });
   };
 
-  const progressPct =
-    status?.progress_fraction != null ? Math.round(status.progress_fraction * 100) : null;
-
-  // The developer channel always reports has_update=true (rolling tag). Compare
-  // the commit embedded in the dev label ("Developer build (<sha>)") against the
-  // locally installed .build-commit so we don't offer to reinstall the same
-  // build. Matches decky-proton-pulse.
-  const sameDevBuildAsLocal = (() => {
-    if (!checkResult?.success || channel !== "developer") return false;
-    const m = /\(([0-9a-f]{6,40})(?:\+uncommitted)?\)/i.exec(checkResult.latest_version ?? "");
-    if (!m) return false;
-    const localSha = (buildCommit || "").split("+")[0].toLowerCase();
-    return localSha !== "" && localSha === m[1].toLowerCase();
+  const actionButton = (() => {
+    switch (view.action) {
+      case "restart":
+        return (
+          <DialogButton onClick={() => void handleRestart()} disabled={reloading} style={{ fontSize: 12, color: "#4caf50" }}>
+            {reloading ? "Restarting..." : "Restart plugin"}
+          </DialogButton>
+        );
+      case "installing":
+        return <DialogButton disabled style={{ fontSize: 12 }}>Installing...</DialogButton>;
+      case "update":
+        return <DialogButton onClick={() => void handleInstall()} style={{ fontSize: 12 }}>{`Update to ${latest}`}</DialogButton>;
+      case "downgrade":
+        return (
+          <DialogButton onClick={() => void handleInstall()} style={{ fontSize: 12, color: "#fb923c" }}>
+            {`Downgrade to ${latest}`}
+          </DialogButton>
+        );
+      default:
+        return (
+          <DialogButton onClick={() => void handleCheck()} disabled={checking} style={{ fontSize: 12 }}>
+            {checking ? "Checking..." : "Check for Updates"}
+          </DialogButton>
+        );
+    }
   })();
-  const hasUpdate = !!checkResult?.has_update && !sameDevBuildAsLocal;
 
   return (
-    <>
-    <PanelSection title="Updates">
-      <PanelSectionRow>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", width: "100%" }}>
-          <span style={{ fontSize: 12, color: "#9dc4e8" }}>Installed</span>
-          <span style={{ fontSize: 11, color: "#7a9bb5", fontFamily: "monospace", textAlign: "right" }}>
-            {formatVersion(version)}
-            {buildCommit && <span style={{ color: "#5a7a8f" }}>{"  "}@{buildCommit}</span>}
-          </span>
-        </div>
-      </PanelSectionRow>
-
-      <PanelSectionRow>
-        <DropdownItem
-          label="Channel"
-          rgOptions={CHANNEL_OPTIONS.map((o) => ({ data: o.data, label: o.label }))}
-          selectedOption={channel}
-          onChange={(o) => selectChannel(o.data as Channel)}
-        />
-      </PanelSectionRow>
-
-      <PanelSectionRow>
-        <ButtonItem layout="below" disabled={checking || installing} onClick={() => void handleCheck()}>
-          {checking ? "Checking..." : "Check for updates"}
-        </ButtonItem>
-      </PanelSectionRow>
-
-      <PanelSectionRow>
-        <ButtonItem layout="below" disabled={installing} onClick={openReleaseNotes}>
-          View release notes
-        </ButtonItem>
-      </PanelSectionRow>
-
-      {checkResult && !installing && (
-        <>
-          {checkResult.success && hasUpdate ? (
-            <>
-              <PanelSectionRow>
-                <div style={{ fontSize: 12, color: "#8dbf40" }}>
-                  {formatVersion(checkResult.latest_version)} available
-                </div>
-              </PanelSectionRow>
-              <PanelSectionRow>
-                <ButtonItem layout="below" onClick={() => void handleInstall()}>
-                  Install {formatVersion(checkResult.latest_version)}
-                </ButtonItem>
-              </PanelSectionRow>
-            </>
-          ) : checkResult.success ? (
-            <PanelSectionRow>
-              <div style={{ fontSize: 12, color: "#888" }}>
-                {sameDevBuildAsLocal
-                  ? `Up to date (${checkResult.latest_version})`
-                  : `Up to date (${formatVersion(checkResult.current_version)})`}
-              </div>
-            </PanelSectionRow>
-          ) : (
-            <PanelSectionRow>
-              <div style={{ fontSize: 12, color: "#e06c75" }}>
-                Check failed: {checkResult.error}
-              </div>
-            </PanelSectionRow>
-          )}
-        </>
-      )}
-
-      {installing && status && (
-        <>
-          <PanelSectionRow>
-            <div style={{ fontSize: 12, color: "#ccc" }}>
-              {status.stage === "downloading"
-                ? `Downloading${progressPct != null ? ` ${progressPct}%` : "..."}`
-                : status.stage === "extracting"
-                  ? "Extracting..."
-                  : "Working..."}
-            </div>
-          </PanelSectionRow>
-          <PanelSectionRow>
-            <ButtonItem layout="below" onClick={() => void handleCancel()}>
-              Cancel
-            </ButtonItem>
-          </PanelSectionRow>
-        </>
-      )}
-
-      {updateApplied && !installing && (
-        <>
-          <PanelSectionRow>
-            <div style={{ fontSize: 12, color: "#8dbf40" }}>
-              {formatVersion(status?.version)} installed. Restart the plugin to apply, on your own time.
-            </div>
-          </PanelSectionRow>
-          <PanelSectionRow>
-            <ButtonItem layout="below" disabled={reloading} onClick={() => void handleRestartPlugin()}>
-              {reloading ? "Restarting..." : "Restart plugin"}
-            </ButtonItem>
-          </PanelSectionRow>
-        </>
-      )}
-
-      {status?.state === "error" && !installing && (
-        <PanelSectionRow>
-          <div style={{ fontSize: 12, color: "#e06c75" }}>
-            Update failed: {status.error}
+    <Focusable onOptionsActionDescription="Release Notes" onOptionsButton={openReleaseNotes}>
+      <div style={{ ...sectionStyle, borderTop: 0 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: "#eef7ff" }}>Check for Updates</div>
+          <div style={{ fontSize: 11, color: "#7a9bb5", fontFamily: "monospace", textAlign: "right" }}>
+            <div>{formatVersion(version)}</div>
+            {buildCommit && <div style={{ fontSize: 10, color: "#5a7a8f" }}>{buildCommit}</div>}
           </div>
-        </PanelSectionRow>
-      )}
-    </PanelSection>
-    <DebugSection />
-    </>
+        </div>
+
+        {view.notice === "error-check" && (
+          <div style={noticeStyle("#ef5350")}>{checkResult?.error ?? "Failed to check for updates."}</div>
+        )}
+        {view.notice === "error-update" && <div style={noticeStyle("#ef5350")}>Update failed: {status?.error}</div>}
+        {view.notice === "up-to-date" && (
+          <div style={noticeStyle("#4caf50")}>{`Up to date (latest ${channel}: ${latest})`}</div>
+        )}
+        {view.notice === "available" && (
+          <div style={noticeStyle("#ffb74d")}>
+            {`Update available: ${formatVersion(checkResult?.current_version)} -> ${latest}`}
+          </div>
+        )}
+        {view.notice === "progress" && (
+          <div style={noticeStyle("#7f9bb2")}>
+            {status?.stage === "extracting" ? "Extracting..." : `Downloading...${pct != null ? ` ${pct}%` : ""}`}
+          </div>
+        )}
+        {view.notice === "installed" && (
+          <div
+            style={{
+              fontSize: 12, color: "#4caf50", marginBottom: 8, padding: "8px 12px",
+              background: "rgba(76,175,80,0.1)", border: "1px solid rgba(76,175,80,0.3)", borderRadius: 4,
+            }}
+          >
+            {formatVersion(status?.version)} installed. Restart the plugin to apply, on your own time.
+          </div>
+        )}
+
+        <Focusable style={{ display: "grid", gridTemplateColumns: "200px 1fr", gap: 10 }} flow-children="horizontal">
+          <Dropdown
+            rgOptions={CHANNEL_OPTIONS}
+            selectedOption={channel}
+            onChange={(o) => selectChannel(o.data as UpdateChannel)}
+            disabled={view.action === "installing"}
+          />
+          {actionButton}
+        </Focusable>
+
+        {view.showReleaseNotesButton && (
+          <Focusable style={{ marginTop: 8 }}>
+            <DialogButton onClick={openReleaseNotes} style={{ width: "100%", fontSize: 12 }}>
+              Release Notes
+            </DialogButton>
+          </Focusable>
+        )}
+      </div>
+      <div style={sectionStyle}>
+        <DebugSection />
+      </div>
+    </Focusable>
   );
 }
