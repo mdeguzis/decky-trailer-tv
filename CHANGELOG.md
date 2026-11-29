@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-11-29
+
+### Added
+- Two new trailer sources. Tags plays games with any of up to 10 Steam tags you
+  pick from a list. For you mixes your Steam wishlist (when it is public) with
+  games you own but have played for under an hour.
+- Warning when Steam's own screensaver is on. Steam added one in the October 13,
+  2026 client (September 9 on beta), and it starts from the same idle timer as
+  Trailer TV. A popup and a Quick Access button say which power source still has
+  it on and where to turn it off.
+- Every source loads a few trailers when the plugin starts, so switching sources
+  starts playing right away. You can turn this off in Settings > Playlist.
+- Debug options: a line under each trailer's title showing the source, your
+  tags and why that game was picked, plus Prev, Pause and Next buttons on the
+  player.
+
+### Changed
+- Trailers load in batches of 100 through Steam's GetItems API instead of one
+  request per game. A full playlist now builds in a few seconds.
+- "Start after idle" is set in minutes, from 5 to 60, or 0 to follow Steam.
+- The Updates section now looks and works like Proton Pulse's: one button that
+  goes from Check to Update to Restart, and Y opens the release notes.
+
+### Fixed
+- A new playlist starts within about a second, with a loading screen, instead of
+  sitting on a blank screen for up to 20 seconds.
+- Play now works while the idle auto-start is paused.
+- The Steam screensaver warning only counts the power source you are on.
+
 ## [0.7.0] - 2026-06-24
 
 ### Added
