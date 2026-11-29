@@ -83,13 +83,13 @@ type ControlId = "prev" | "pause" | "next" | "store";
 const STEAM_BLUE = "#1a9fff";
 const iconButton = (focused: boolean): React.CSSProperties => ({
   minWidth: 0,
-  width: 52,
-  height: 44,
+  width: 44,
+  height: 38,
   padding: 0,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  fontSize: 18,
+  fontSize: 15,
   border: "none",
   borderRadius: 4,
   background: focused ? STEAM_BLUE : STEAM.button,
@@ -101,10 +101,12 @@ const iconButton = (focused: boolean): React.CSSProperties => ({
 const storeButton = (focused: boolean): React.CSSProperties => ({
   ...controlButton(false),
   width: "auto",
-  padding: "10px 16px",
+  height: 38,
+  padding: "0 12px",
+  fontSize: 14,
   display: "flex",
   alignItems: "center",
-  gap: 8,
+  gap: 6,
   background: focused
     ? "linear-gradient(to right, #8ed629 5%, #6aa621 95%)"
     : "linear-gradient(to right, #75b022 5%, #588a1b 95%)",
@@ -133,6 +135,8 @@ export function TrailerPlayer() {
   const controlsRef = useRef(false);
   const [paused, setPaused] = useState(false);
   const [focusedControl, setFocusedControl] = useState<ControlId | null>(null);
+  // Store page to open once this route has unmounted (see openStore).
+  const pendingStoreRef = useRef<number | null>(null);
   // Debug: what the playlist was built from (Settings > Debug > Show playlist info).
   const [playlistInfo, setPlaylistInfo] = useState<PlaylistInfo | null>(null);
   const failuresRef = useRef(0);
@@ -186,6 +190,15 @@ export function TrailerPlayer() {
       domEvents.forEach((evt) => window.removeEventListener(evt, onDom, true));
       stopController();
       window.__TRAILER_TV_ON_EXIT__?.();
+      // The route is gone now, so this Back can no longer close the store.
+      const appid = pendingStoreRef.current;
+      if (appid != null) {
+        pendingStoreRef.current = null;
+        window.setTimeout(() => {
+          logEvent("INFO", "store page: opening after player closed", { appid });
+          openStorePage(appid);
+        }, 50);
+      }
     };
   }, []);
 
@@ -538,9 +551,11 @@ export function TrailerPlayer() {
     // set, so the store button can never get past the lock screen.
     const lock = lockSteamScreen();
     logEvent(lock.ok ? "INFO" : "WARNING", "lock_screen result", { ...lock, via: "store button" });
+    // Opening the store right away lost a race: the player route took ~600ms
+    // to close and that Back closed the store too (Deck log 2026-11-29). The
+    // unmount cleanup opens it once the route is really gone.
+    pendingStoreRef.current = appid;
     Navigation.NavigateBack();
-    // Open after the player route is gone so Back doesn't close the store too.
-    window.setTimeout(() => openStorePage(appid), 150);
   };
   const step = (dir: "prev" | "next") => {
     setIndex((i) => (dir === "next" ? nextIndex(i, clips.length) : prevIndex(i, clips.length)));
@@ -626,8 +641,8 @@ export function TrailerPlayer() {
             right: 40,
             bottom: 36,
             display: "flex",
-            gap: 10,
-            padding: 10,
+            gap: 8,
+            padding: 8,
             borderRadius: 6,
             background: STEAM.bar,
             border: `1px solid ${STEAM.barBorder}`,
