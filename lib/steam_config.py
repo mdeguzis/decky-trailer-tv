@@ -127,3 +127,41 @@ def write_dim_seconds(battery: int | None, ac: int | None) -> dict[str, object]:
         return {"ok": True, "previous": previous}
     except OSError as exc:
         return {"ok": False, "error": str(exc)}
+
+
+_LOGINUSER_BLOCK = re.compile(r'"(7656\d{13})"\s*\{([^{}]*)\}', re.DOTALL)
+_MOST_RECENT = re.compile(r'"MostRecent"\s+"1"')
+
+
+def parse_most_recent_steamid(text: str) -> str | None:
+    """64-bit Steam ID of the MostRecent account in loginusers.vdf.
+
+    Falls back to the only account when none is flagged; None when it is
+    ambiguous or absent, so we never fetch someone else's wishlist.
+    """
+    blocks = _LOGINUSER_BLOCK.findall(text)
+    for steamid, body in blocks:
+        if _MOST_RECENT.search(body):
+            return steamid
+    if len(blocks) == 1:
+        return blocks[0][0]
+    return None
+
+
+def read_steamid64() -> str | None:
+    """The signed-in Steam account's 64-bit ID, from config/loginusers.vdf."""
+    import decky  # type: ignore[import-untyped]  # pylint: disable=import-error,import-outside-toplevel
+
+    home = Path(decky.DECKY_USER_HOME)
+    for candidate in STEAM_DIR_CANDIDATES:
+        path = home / candidate / "config" / "loginusers.vdf"
+        if path.is_file():
+            try:
+                steamid = parse_most_recent_steamid(path.read_text(errors="ignore"))
+            except OSError as exc:
+                decky.logger.warning("read_steamid64: read failed | path=%s err=%s", path, exc)
+                return None
+            decky.logger.debug("read_steamid64: %s | path=%s", "found" if steamid else "none", path)
+            return steamid
+    decky.logger.warning("read_steamid64: loginusers.vdf not found")
+    return None

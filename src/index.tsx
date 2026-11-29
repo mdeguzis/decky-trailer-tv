@@ -7,6 +7,7 @@ import { SettingsPage } from "./components/SettingsPage";
 import { getSettings, setSettings, getDimSettings, logEvent } from "./lib/backend";
 import { steamScreensaverState, type SteamScreensaverState } from "./lib/steamScreensaver";
 import { showSteamScreensaverModal } from "./components/SteamScreensaverModal";
+import { sendBacklog } from "./lib/backlog";
 import { startSteamSpy } from "./lib/steamSpy";
 import {
   startPowerTracking,
@@ -333,6 +334,8 @@ export default definePlugin(() => {
   let stopSpy: (() => void) | undefined;
   void getSettings().then((s) => {
     if (s.debug) stopSpy = startSteamSpy();
+    // "For you" needs the library backlog; the backend rebuilds when it lands.
+    if (s.source === "foryou") void sendBacklog("plugin mount");
   });
 
   return {

@@ -1,4 +1,4 @@
-export type TrailerSource = "latest" | "popular" | "trending" | "random";
+export type TrailerSource = "latest" | "popular" | "trending" | "random" | "tags" | "foryou";
 
 export type UpdateChannel = "release" | "pre-release" | "developer";
 
@@ -22,4 +22,6 @@ export interface Settings {
   keepAwakeStrategy: KeepAwakeStrategy;
   updateChannel: UpdateChannel;
   hideSteamScreensaverWarning: boolean;
+  /** Steam tag ids for the "tags" source; any match plays. */
+  tags: number[];
 }

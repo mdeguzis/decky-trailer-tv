@@ -7,7 +7,7 @@ from typing import Any
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "enabled": True,         # master on/off; off pauses the auto-trigger
-    "source": "popular",     # latest | popular | random (QAM dropdown)
+    "source": "popular",     # latest | popular | trending | random | tags | foryou
     "audio": False,          # muted by default; a TV screensaver shouldn't blare
     "idleSeconds": 120,      # fallback when Steam's power settings can't be read
     "customIdleSeconds": 0,  # 0 = follow Steam; else 5-60 min (see clamp_custom_idle)
@@ -15,7 +15,27 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "keepAwakeStrategy": "uinput",  # off | brightness | uinput
     "updateChannel": "release",  # release | pre-release | developer (Settings tab)
     "hideSteamScreensaverWarning": False,  # user picked "Don't show again"
+    "tags": [],              # Steam tag ids for the "tags" source (any match)
 }
+
+MAX_TAGS = 10
+
+
+def clean_tags(value: Any) -> list[int]:
+    """Unique positive tag ids, order kept, at most MAX_TAGS."""
+    if not isinstance(value, list):
+        return []
+    out: list[int] = []
+    for item in value:
+        if isinstance(item, bool):
+            continue
+        try:
+            tag = int(item)
+        except (TypeError, ValueError):
+            continue
+        if tag > 0 and tag not in out:
+            out.append(tag)
+    return out[:MAX_TAGS]
 
 # Custom start time bounds. Anything shorter than 5 min fires while people are
 # still reading a page; the QAM slider uses the same bounds.
@@ -47,6 +67,7 @@ def load_settings(path: Path) -> dict[str, Any]:
                 merged[key] = saved[key]
     # Older versions allowed 15s steps from 15s; lift those to the new minimum.
     merged["customIdleSeconds"] = clamp_custom_idle(merged["customIdleSeconds"])
+    merged["tags"] = clean_tags(merged["tags"])
     return merged
 
 
@@ -57,5 +78,6 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
         if key in partial:
             current[key] = partial[key]
     current["customIdleSeconds"] = clamp_custom_idle(current["customIdleSeconds"])
+    current["tags"] = clean_tags(current["tags"])
     Path(path).write_text(json.dumps(current, separators=(",", ":")))
     return current

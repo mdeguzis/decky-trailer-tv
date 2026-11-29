@@ -32,7 +32,10 @@ from lib.plugin_updater import (
     start_apply_update as _updater_start,
 )
 from lib.settings import load_settings, save_settings
-from lib.steam_config import read_dim_seconds, write_dim_seconds, read_lock_screen_settings
+from lib.sources import POPULAR_TAGS_URL, parse_popular_tags
+from lib.steam_config import (
+    read_dim_seconds, write_dim_seconds, read_lock_screen_settings, read_steamid64,
+)
 
 # A value large enough that gamescope effectively never dims while active.
 _DIM_DISABLED_SECONDS = 86400
@@ -40,6 +43,21 @@ _DIM_DISABLED_SECONDS = 86400
 PLAYLIST_TTL_SECONDS = 6 * 60 * 60
 # How long to reuse a cached appid list before re-fetching SteamSpy/CDN.
 APPID_CACHE_TTL_SECONDS = 6 * 60 * 60
+# Steam's popular tag list barely changes; refetch daily for the picker.
+TAGS_CACHE_TTL_SECONDS = 24 * 60 * 60
+
+
+def source_key(settings: dict[str, Any]) -> str:
+    """Identity of the candidate set: the source, plus its tags for "tags".
+
+    Changing the selected tags must rebuild the playlist and miss the appid
+    cache just like switching sources does.
+    """
+    source = str(settings.get("source", "popular"))
+    if source == "tags":
+        tags = sorted(int(t) for t in settings.get("tags") or [])
+        return "tags-" + ("-".join(str(t) for t in tags) or "none")
+    return source
 
 
 class Plugin:
@@ -61,6 +79,12 @@ class Plugin:
         self._update_lock = threading.Lock()
         self._update_cancel = threading.Event()
         self._played_history: list[dict[str, Any]] = []
+        # Owned games with little playtime, sent by the frontend for "foryou".
+        self._backlog: list[int] = []
+        # Set when the backlog lands mid-build for "foryou": rebuild once it ends.
+        self._rebuild_pending = False
+        self._tags_cache: list[dict[str, Any]] = []
+        self._tags_cached_at: float = 0.0
 
     # ----- appid cache helpers -----
 
@@ -124,7 +148,7 @@ class Plugin:
         for all clips to load. The frontend polls and appends new clips as they arrive.
         """
         settings = load_settings(self._settings_path)
-        source = settings.get("source", "popular")
+        source = source_key(settings)
         fresh = (time.time() - self._playlist_built_at) < PLAYLIST_TTL_SECONDS
         same_source = source == self._playlist_source
 
@@ -151,8 +175,9 @@ class Plugin:
             decky.logger.debug("refresh_playlist: build already running, skipping")
             return self._playlist
         settings = load_settings(self._settings_path)
-        source = settings.get("source", "popular")
-        is_random = source == "random"
+        source = source_key(settings)
+        # foryou reshuffles wishlist + backlog every build, like random.
+        is_random = source in ("random", "foryou")
         source_changed = source != self._playlist_source
         full_rebuild = is_random or source_changed
 
@@ -170,8 +195,45 @@ class Plugin:
 
         self._playlist_source = source
         self._playlist_built_at = time.time()
-        asyncio.create_task(self._fill_playlist_bg(source, full_rebuild=full_rebuild))
+        asyncio.create_task(self._fill_playlist_bg(source, settings, full_rebuild=full_rebuild))
         return self._playlist
+
+    async def set_backlog(self, appids: list[int]) -> int:
+        """Store the frontend's backlog (owned, barely played games) for "foryou"."""
+        clean = [int(a) for a in appids if isinstance(a, int) and a > 0] if isinstance(appids, list) else []
+        changed = clean != self._backlog
+        self._backlog = list(dict.fromkeys(clean))
+        foryou = load_settings(self._settings_path).get("source") == "foryou"
+        decky.logger.info(
+            "set_backlog | count=%d changed=%s foryou=%s building=%s",
+            len(self._backlog), changed, foryou, self._playlist_building,
+        )
+        if foryou and changed:
+            if self._playlist_building:
+                # The startup pre-warm usually runs before the frontend sends this.
+                self._rebuild_pending = True
+            else:
+                await self.refresh_playlist()
+        return len(self._backlog)
+
+    async def get_popular_tags(self) -> list[dict[str, Any]]:
+        """Steam's popular tags [{tagid, name}] for the tag picker, cached a day."""
+        if self._tags_cache and time.time() - self._tags_cached_at < TAGS_CACHE_TTL_SECONDS:
+            return self._tags_cache
+        loop = asyncio.get_running_loop()
+        try:
+            data = await loop.run_in_executor(None, curl_json, POPULAR_TAGS_URL)
+        except Exception as exc:  # noqa: BLE001
+            decky.logger.warning("get_popular_tags: fetch failed | err=%s cached=%d", exc, len(self._tags_cache))
+            if self._tags_cache:
+                return self._tags_cache
+            raise
+        tags = parse_popular_tags(data)
+        if not tags:
+            raise RuntimeError("get_popular_tags: Steam returned no tags")
+        self._tags_cache, self._tags_cached_at = tags, time.time()
+        decky.logger.info("get_popular_tags: fetched | count=%d", len(tags))
+        return tags
 
     async def is_playlist_building(self) -> bool:
         """Return True while the background playlist fill is still running."""
@@ -189,7 +251,9 @@ class Plugin:
             "total": self._playlist_candidates,
         }
 
-    async def _fill_playlist_bg(self, source: str, full_rebuild: bool = True) -> None:
+    async def _fill_playlist_bg(
+        self, source: str, settings: dict[str, Any], full_rebuild: bool = True,
+    ) -> None:
         """Fetch candidate clips and append to self._playlist as each arrives.
 
         Uses a disk-cached appid list (TTL = APPID_CACHE_TTL_SECONDS) to avoid
@@ -201,10 +265,26 @@ class Plugin:
         loop = asyncio.get_running_loop()
         try:
             # Use cached appids if available, else fetch and cache.
-            appids = self._load_appid_cache(source)
+            mode = str(settings.get("source", "popular"))
+            # foryou depends on the backlog the frontend sends this session, so
+            # it is never served from the disk cache.
+            appids = None if mode == "foryou" else self._load_appid_cache(source)
             if appids is None:
-                appids = await loop.run_in_executor(None, get_candidate_appids, curl_json, source)
-                self._save_appid_cache(source, appids)
+                steamid = await loop.run_in_executor(None, read_steamid64) if mode == "foryou" else None
+                tags = list(settings.get("tags") or [])
+                backlog = list(self._backlog)
+                decky.logger.info(
+                    "playlist_bg: fetching candidates | source=%s tags=%s steamid_set=%s backlog=%d",
+                    source, tags, bool(steamid), len(backlog),
+                )
+                appids = await loop.run_in_executor(
+                    None,
+                    lambda: get_candidate_appids(
+                        curl_json, mode, tags=tags, steamid=steamid, backlog=backlog,
+                    ),
+                )
+                if mode != "foryou":
+                    self._save_appid_cache(source, appids)
             else:
                 decky.logger.info("playlist_bg: using cached appids | source=%s count=%d", source, len(appids))
 
@@ -238,6 +318,11 @@ class Plugin:
             decky.logger.info(
                 "playlist_bg: done | source=%s count=%d", source, len(self._playlist)
             )
+            if self._rebuild_pending:
+                self._rebuild_pending = False
+                decky.logger.info("playlist_bg: backlog arrived mid-build, rebuilding")
+                self._playlist_source = ""  # force a full rebuild
+                await self.refresh_playlist()
 
     async def record_played_clip(self, appid: int, name: str) -> None:
         """Record a clip as played; keeps most recent at index 0, no duplicates."""

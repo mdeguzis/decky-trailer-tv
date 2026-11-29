@@ -14,16 +14,13 @@ import type { Settings, TrailerSource } from "../lib/types";
 import { setPendingSettingsTab } from "../lib/settingsNav";
 import { steamScreensaverState, type SteamScreensaverState } from "../lib/steamScreensaver";
 import { showSteamScreensaverModal } from "./SteamScreensaverModal";
+import { showTagPicker } from "./TagPickerModal";
+import { SOURCE_OPTIONS } from "../lib/sources";
+import { sendBacklog } from "../lib/backlog";
 
 const ROUTE = "/trailer-tv";
 const SETTINGS_ROUTE = "/trailer-tv-settings";
 
-const SOURCE_OPTIONS: { data: TrailerSource; label: string }[] = [
-  { data: "latest", label: "Latest" },
-  { data: "popular", label: "Popular" },
-  { data: "trending", label: "Trending" },
-  { data: "random", label: "Random" },
-];
 
 export function QamPanel() {
   const [settings, setLocal] = useState<Settings | null>(null);
@@ -74,9 +71,36 @@ export function QamPanel() {
           label="Trailers"
           rgOptions={SOURCE_OPTIONS.map((o) => ({ data: o.data, label: o.label }))}
           selectedOption={settings.source}
-          onChange={(o) => void update({ source: o.data as TrailerSource })}
+          onChange={(o) => {
+            const next = o.data as TrailerSource;
+            // Send the library backlog before the playlist rebuilds for "For you".
+            if (next === "foryou") void sendBacklog("qam source change");
+            void update({ source: next });
+          }}
         />
       </PanelSectionRow>
+      {settings.source === "tags" && (
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            description={
+              settings.tags.length === 0
+                ? "Pick at least one tag. Until then nothing plays."
+                : "Plays games with any of the picked tags."
+            }
+            onClick={() => showTagPicker(settings.tags, (tags) => void update({ tags }))}
+          >
+            Choose tags ({settings.tags.length} picked)
+          </ButtonItem>
+        </PanelSectionRow>
+      )}
+      {settings.source === "foryou" && (
+        <PanelSectionRow>
+          <div style={{ fontSize: 12, opacity: 0.75 }}>
+            Your Steam wishlist (if it's public) plus games you own and have played under an hour.
+          </div>
+        </PanelSectionRow>
+      )}
       <PanelSectionRow>
         <ToggleField
           label="Play audio"

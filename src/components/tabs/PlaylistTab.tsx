@@ -11,13 +11,10 @@ import {
 import type { TrailerClip, TrailerSource } from "../../lib/types";
 import { openStorePage } from "../../lib/steamStore";
 import { TrailerListView } from "./TrailerListView";
+import { SOURCE_OPTIONS } from "../../lib/sources";
+import { sendBacklog } from "../../lib/backlog";
+import { showTagPicker } from "../TagPickerModal";
 
-const SOURCE_OPTIONS: { data: TrailerSource; label: string }[] = [
-  { data: "latest", label: "Latest" },
-  { data: "popular", label: "Popular" },
-  { data: "trending", label: "Trending" },
-  { data: "random", label: "Random" },
-];
 
 export function PlaylistTab() {
   const [clips, setClips] = useState<TrailerClip[]>([]);
@@ -25,10 +22,14 @@ export function PlaylistTab() {
   const [buildTotal, setBuildTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [source, setSource] = useState<TrailerSource>("popular");
+  const [tags, setTags] = useState<number[]>([]);
   const pollRef = useRef<number | null>(null);
 
   useEffect(() => {
-    void getSettings().then((s) => setSource(s.source ?? "popular"));
+    void getSettings().then((s) => {
+      setSource(s.source ?? "popular");
+      setTags(s.tags ?? []);
+    });
   }, []);
 
   // Poll continuously while the tab is mounted so the list updates live whether
@@ -65,7 +66,15 @@ export function PlaylistTab() {
     if (next === source) return;
     setSource(next);
     logEvent("INFO", "playlist tab: source changed", { source: next });
+    if (next === "foryou") await sendBacklog("playlist tab source change");
     await setSettings({ source: next });
+    await refreshPlaylist();
+  };
+
+  const handleTagsChange = async (next: number[]) => {
+    setTags(next);
+    logEvent("INFO", "playlist tab: tags changed", { tags: next });
+    await setSettings({ tags: next });
     await refreshPlaylist();
   };
 
@@ -94,6 +103,15 @@ export function PlaylistTab() {
             onChange={(o) => void handleSourceChange(o.data as TrailerSource)}
             disabled={building}
           />
+          {source === "tags" && (
+            <DialogButton
+              style={{ marginTop: 8 }}
+              disabled={building}
+              onClick={() => showTagPicker(tags, (t) => void handleTagsChange(t))}
+            >
+              Choose tags ({tags.length} picked)
+            </DialogButton>
+          )}
         </PanelSectionRow>
       }
       loading={loading}

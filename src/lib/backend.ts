@@ -4,6 +4,10 @@ import type { Settings, TrailerClip } from "./types";
 export const getPlaylist = callable<[force_refresh?: boolean], TrailerClip[]>("get_playlist");
 export const refreshPlaylist = callable<[], TrailerClip[]>("refresh_playlist");
 export const getSettings = callable<[], Settings>("get_settings");
+export interface SteamTag { tagid: number; name: string; }
+export const getPopularTags = callable<[], SteamTag[]>("get_popular_tags");
+/** Owned, barely played games for the "For you" source. Returns the stored count. */
+export const setBacklog = callable<[appids: number[]], number>("set_backlog");
 export const setSettings = callable<[partial: Partial<Settings>], Settings>("set_settings");
 
 export interface DimSettings {

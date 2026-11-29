@@ -9,7 +9,7 @@ handles its own display. The plugin just keeps playing trailers until you press 
 ## Features
 
 - Plays real game trailers from the Steam store when your Deck or PC sits idle, instead of a blank screen
-- Pick the source: Latest, Popular, Trending, or Random
+- Pick the source: Latest, Popular, Trending, Random, Tags (any of up to 10 Steam tags), or For you (your wishlist plus games you own and have barely played)
 - Respects your Steam Deck lock screen. With a Security PIN set, waking out of Trailer TV locks the Deck and asks for the PIN before your library shows up
 - Audio off by default, with a toggle when you want sound
 - Works docked to a TV or handheld
@@ -31,7 +31,7 @@ handles its own display. The plugin just keeps playing trailers until you press 
 | Setting | Description |
 |---|---|
 | Enabled | Master on/off toggle |
-| Trailers | Source: Latest, Popular, Trending, or Random |
+| Trailers | Source: Latest, Popular, Trending, Random, Tags, or For you. Tags opens a picker for up to 10 Steam tags; For you uses your public wishlist and owned games played under an hour |
 | Play audio | Muted by default (a screensaver probably should not blare) |
 | Start after idle | 0 follows Steam's dim timeout. Otherwise 5 to 60 minutes |
 

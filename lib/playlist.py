@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import logging
 import random
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
+
+from .sources import foryou_appids, tag_appids
 
 # Routes through the same handler as the rest of the plugin (see lib.plugin_logging)
 # while keeping this module free of a hard decky dependency so it stays unit-testable.
@@ -35,6 +37,8 @@ SOURCE_MODE: dict[str, str] = {
     "popular":  "featured",
     "trending": "steamspy_2w",
     "random":   "steamspy_both",
+    "tags":     "tags",
+    "foryou":   "foryou",
 }
 
 # featured-mode sources -> which buckets to lead with
@@ -48,15 +52,30 @@ ALL_BUCKETS = ["top_sellers", "new_releases", "specials", "coming_soon"]
 DEFAULT_SOURCE = "popular"
 
 
-def get_candidate_appids(fetch_json: FetchJson, source: str) -> list[int]:
+def get_candidate_appids(
+    fetch_json: FetchJson,
+    source: str,
+    *,
+    tags: Iterable[int] = (),
+    steamid: str | None = None,
+    backlog: Iterable[int] = (),
+) -> list[int]:
     """Return ordered/shuffled candidate app IDs for the given source.
 
     - popular/latest: Steam featured page, primary bucket first, rest appended.
     - trending: SteamSpy top-100 by players in the last 2 weeks.
     - random: SteamSpy top-100 (2-week) + top-100 (all-time) combined, shuffled.
       This gives ~200 distinct real games vs the ~56 from the featured page.
+    - tags: games matching ANY of the selected Steam tags (store search).
+    - foryou: the user's wishlist plus their unplayed library (backlog).
     """
     mode = SOURCE_MODE.get(source, "featured")
+
+    if mode == "tags":
+        return tag_appids(fetch_json, tags)
+
+    if mode == "foryou":
+        return foryou_appids(fetch_json, steamid, backlog)
 
     if mode == "steamspy_2w":
         appids = _steamspy_appids(fetch_json, STEAMSPY_2W_URL)
