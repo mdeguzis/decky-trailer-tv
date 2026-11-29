@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatTimeout, readSteamScreensaver } from "./steamScreensaver";
+import { formatTimeout, readSteamScreensaver, stillOnLabel } from "./steamScreensaver";
 
 describe("readSteamScreensaver", () => {
   it("is on when the client has the feature and a timeout is set", () => {
@@ -68,5 +68,20 @@ describe("formatTimeout", () => {
     expect(formatTimeout(900)).toBe("15 min");
     expect(formatTimeout(3600)).toBe("1 hr");
     expect(formatTimeout(45)).toBe("45 sec");
+  });
+});
+
+describe("stillOnLabel", () => {
+  const base = { supported: true, on: true, currentId: "", whileInGame: true };
+  it("names only the power sources that are still on", () => {
+    // Live Deck 2026-11-29: battery turned off, plugged in left at 5 min.
+    expect(stillOnLabel({ ...base, acSec: 300, batterySec: 0 })).toBe("plugged in (5 min)");
+    expect(stillOnLabel({ ...base, acSec: 0, batterySec: 900 })).toBe("on battery (15 min)");
+    expect(stillOnLabel({ ...base, acSec: 60, batterySec: 3600 })).toBe("on battery (1 hr) and plugged in (1 min)");
+  });
+  it("treats an empty current id as supported (the Deck reports \"\" for the default)", () => {
+    const s = readSteamScreensaver({ screensaver_current_id: "", system_idle_screensaver_ac_sec: 300 });
+    expect(s.supported).toBe(true);
+    expect(s.on).toBe(true);
   });
 });

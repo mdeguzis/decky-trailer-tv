@@ -75,3 +75,11 @@ export function formatTimeout(sec: number): string {
   if (sec % 60 === 0) return `${sec / 60} min`;
   return `${sec} sec`;
 }
+
+/** Which power sources still start Steam's screensaver, e.g. "plugged in (5 min)". */
+export function stillOnLabel(state: SteamScreensaverState): string {
+  const parts: string[] = [];
+  if (state.batterySec > 0) parts.push(`on battery (${formatTimeout(state.batterySec)})`);
+  if (state.acSec > 0) parts.push(`plugged in (${formatTimeout(state.acSec)})`);
+  return parts.join(" and ");
+}

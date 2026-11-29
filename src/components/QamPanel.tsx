@@ -12,7 +12,7 @@ import { getSettings, setSettings, logEvent } from "../lib/backend";
 import { isGameRunning } from "../lib/steamPower";
 import type { Settings, TrailerSource } from "../lib/types";
 import { setPendingSettingsTab } from "../lib/settingsNav";
-import { steamScreensaverState, type SteamScreensaverState } from "../lib/steamScreensaver";
+import { steamScreensaverState, stillOnLabel, type SteamScreensaverState } from "../lib/steamScreensaver";
 import { showSteamScreensaverModal } from "./SteamScreensaverModal";
 import { showTagPicker } from "./TagPickerModal";
 import { SOURCE_OPTIONS } from "../lib/sources";
@@ -49,7 +49,7 @@ export function QamPanel() {
         <PanelSectionRow>
           <ButtonItem
             layout="below"
-            description="Steam's own screensaver is on. Trailer TV isn't compatible with it."
+            description={`Steam's own screensaver is still on ${stillOnLabel(steamSaver)}. Trailer TV isn't compatible with it.`}
             onClick={() =>
               showSteamScreensaverModal(steamSaver, () => void update({ hideSteamScreensaverWarning: true }))
             }

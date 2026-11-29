@@ -161,7 +161,10 @@ function startIdleWatcher() {
   // game-running guard can never be bypassed.
   const start = (trigger: string): boolean => {
     if (active) return false;
-    if (!enabled) {
+    // "Enabled" pauses the idle auto-start only. A manual Play now still runs,
+    // otherwise pausing the screensaver also breaks previewing it.
+    const manual = trigger.startsWith("manual");
+    if (!enabled && !manual) {
       logEvent("INFO", "screensaver suppressed: disabled", { trigger });
       return false;
     }

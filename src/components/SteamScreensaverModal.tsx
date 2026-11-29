@@ -4,7 +4,7 @@
 // to switch it off safely yet, so we tell the user where the setting lives.
 
 import { ConfirmModal, showModal } from "@decky/ui";
-import { formatTimeout, type SteamScreensaverState } from "../lib/steamScreensaver";
+import { stillOnLabel, type SteamScreensaverState } from "../lib/steamScreensaver";
 
 interface Props {
   state: SteamScreensaverState;
@@ -36,8 +36,8 @@ function SteamScreensaverModal({ state, onDontShowAgain, closeModal }: Props) {
           <b>When On Battery and Idle</b> and <b>When Plugged In and Idle</b>.
         </p>
         <p style={{ marginBottom: 0, opacity: 0.75 }}>
-          Right now it starts after {formatTimeout(state.batterySec)} on battery and{" "}
-          {formatTimeout(state.acSec)} plugged in.
+          Still on: {stillOnLabel(state)}. Each power source has its own setting, so turning off
+          one leaves the other running.
         </p>
       </div>
     </ConfirmModal>
