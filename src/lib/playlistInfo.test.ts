@@ -51,3 +51,24 @@ describe("originLabel", () => {
     expect(originLabel(undefined, info())).toBeNull();
   });
 });
+
+import { waitingText } from "./playlistInfo";
+
+describe("waitingText", () => {
+  it("spins while the first load or a build is running", () => {
+    expect(waitingText("foryou", true, null)).toEqual({ spinner: true, title: "Loading trailers...", detail: null });
+    expect(waitingText("foryou", false, { building: true, count: 0, total: 0 })).toEqual({
+      spinner: true, title: "Building your For you playlist...", detail: "Reading your wishlist and library",
+    });
+    expect(waitingText("tags", false, { building: true, count: 100, total: 1628 }).detail).toBe(
+      "100 of 1628 games checked so far",
+    );
+  });
+
+  it("only says nothing is available once the build has finished empty", () => {
+    const w = waitingText("tags", false, { building: false, count: 0, total: 0 });
+    expect(w.spinner).toBe(false);
+    expect(w.title).toBe("No trailers available right now.");
+    expect(w.detail).toContain("Tags");
+  });
+});

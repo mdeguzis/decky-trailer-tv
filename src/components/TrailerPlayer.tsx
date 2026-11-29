@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
-import { Navigation } from "@decky/ui";
+import { DialogButton, Focusable, Navigation } from "@decky/ui";
 import {
   getPlaylist,
   getSettings,
@@ -22,8 +22,17 @@ import {
   restoreIdleDim,
 } from "../lib/steamPower";
 import type { Settings, TrailerClip } from "../lib/types";
-import { getPlaylistInfo, type PlaylistInfo } from "../lib/backend";
-import { playlistInfoLines } from "../lib/playlistInfo";
+import { getBuildStatus, getPlaylistInfo, type BuildStatus, type PlaylistInfo } from "../lib/backend";
+import { playlistInfoLines, waitingText } from "../lib/playlistInfo";
+
+// While there is nothing to play, check for new clips every second so a fresh
+// build (For you, a new tag pick) starts within ~1s of its first batch instead
+// of waiting out the 20s playback-time poll (seen on the Deck: ~20s).
+const EMPTY_POLL_MS = 1000;
+const PLAYING_POLL_MS = 20_000;
+
+// Spinner keyframes, injected once.
+const SPINNER_CSS = "@keyframes ttv-spin { to { transform: rotate(360deg); } }";
 
 const UINPUT_NUDGE_MS = 5000;
 
@@ -32,6 +41,20 @@ function nextIndex(current: number, length: number): number {
   if (length <= 0) return 0;
   return (current + 1) % length;
 }
+
+/** Step back, wrapping to the end. Empty playlist -> 0. */
+function prevIndex(current: number, length: number): number {
+  if (length <= 0) return 0;
+  return (current - 1 + length) % length;
+}
+
+const controlButton: React.CSSProperties = {
+  minWidth: 0,
+  width: 96,
+  padding: "8px 0",
+  fontSize: 14,
+  background: "rgba(20,24,30,0.75)",
+};
 
 // Ignore input for a moment after launch so the button/tap that started the
 // screensaver doesn't immediately dismiss it.
@@ -43,6 +66,11 @@ export function TrailerPlayer() {
   const [index, setIndex] = useState(0);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
+  const [buildStatus, setBuildStatus] = useState<BuildStatus | null>(null);
+  const clipCountRef = useRef(0);
+  // Debug mode swaps "any input exits" for on-screen Prev / Pause / Next.
+  const debugRef = useRef(false);
+  const [paused, setPaused] = useState(false);
   // Debug: what the playlist was built from (Settings > Debug > Show playlist info).
   const [playlistInfo, setPlaylistInfo] = useState<PlaylistInfo | null>(null);
   const failuresRef = useRef(0);
@@ -64,6 +92,8 @@ export function TrailerPlayer() {
     const exit = (source: string) => {
       // Ignore our own injected uinput nudge (the "input TT ignores").
       if (exited || Date.now() < armAt || exitSuppressed()) return;
+      // Debug: input drives the controls instead; B (onCancelButton) leaves.
+      if (debugRef.current) return;
       exited = true;
       logEvent("INFO", "screensaver exited by input", { source, lockPending: hasPinRef.current });
       // Lock via Steam's client-side PIN overlay (window.securitystore). The old
@@ -266,23 +296,69 @@ export function TrailerPlayer() {
       }
     })();
 
-    // Poll every 20s and append any newly-built clips without disrupting playback.
-    const pollId = window.setInterval(() => {
-      void getPlaylist(false).then((pl) => {
-        setClips((prev) => {
-          const incoming = pl.filter((c) => !knownAppidsRef.current.has(c.appid));
-          if (incoming.length === 0) return prev;
-          incoming.forEach((c) => knownAppidsRef.current.add(c.appid));
-          logEvent("DEBUG", "playlist poll: appended clips", {
-            added: incoming.length,
-            total: prev.length + incoming.length,
+    // Append newly-built clips without disrupting playback. Fast while empty,
+    // slow once something is playing.
+    let cancelled = false;
+    let timer: number | undefined;
+    const mountedAt = Date.now();
+    const poll = () => {
+      const empty = clipCountRef.current === 0;
+      const work = empty
+        ? Promise.all([getPlaylist(false), getBuildStatus()]).then(([pl, st]) => {
+            setBuildStatus(st);
+            return pl;
+          })
+        : getPlaylist(false);
+      void work
+        .then((pl) => {
+          if (cancelled) return;
+          setClips((prev) => {
+            const incoming = pl.filter((c) => !knownAppidsRef.current.has(c.appid));
+            if (incoming.length === 0) return prev;
+            incoming.forEach((c) => knownAppidsRef.current.add(c.appid));
+            const next = [...prev, ...incoming];
+            if (prev.length === 0) {
+              // First clips of a fresh build: start somewhere random, like mount does.
+              startedRef.current = true;
+              setIndex(Math.floor(Math.random() * next.length));
+              logEvent("INFO", "first clips arrived", { count: next.length, waitedMs: Date.now() - mountedAt });
+            } else {
+              logEvent("DEBUG", "playlist poll: appended clips", { added: incoming.length, total: next.length });
+            }
+            return next;
           });
-          return [...prev, ...incoming];
+        })
+        .catch((e) => logEvent("WARNING", "playlist poll failed", { error: String(e) }))
+        .finally(() => {
+          if (!cancelled) timer = window.setTimeout(poll, clipCountRef.current === 0 ? EMPTY_POLL_MS : PLAYING_POLL_MS);
         });
-      });
-    }, 20_000);
+    };
+    timer = window.setTimeout(poll, EMPTY_POLL_MS);
 
-    return () => window.clearInterval(pollId);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    clipCountRef.current = clips.length;
+  }, [clips.length]);
+
+  useEffect(() => {
+    debugRef.current = !!settings?.debug;
+  }, [settings?.debug]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const sync = () => setPaused(v.paused);
+    v.addEventListener("pause", sync);
+    v.addEventListener("play", sync);
+    return () => {
+      v.removeEventListener("pause", sync);
+      v.removeEventListener("play", sync);
+    };
   }, []);
 
   const current = clips[index];
@@ -390,10 +466,25 @@ export function TrailerPlayer() {
     };
   }, [current, clips.length, settings]);
 
+  const debugControls = !!settings?.debug && clips.length > 0;
+  const step = (dir: "prev" | "next") => {
+    setIndex((i) => (dir === "next" ? nextIndex(i, clips.length) : prevIndex(i, clips.length)));
+    logEvent("INFO", `debug control: ${dir}`, { from: index, total: clips.length });
+  };
+  const togglePause = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) void v.play().catch((e) => logEvent("WARNING", "debug control: play failed", { error: String(e) }));
+    else v.pause();
+    logEvent("INFO", "debug control: pause toggled", { pausedBefore: v.paused, appid: current?.appid });
+  };
+
   return (
     <div
       style={{ position: "fixed", inset: 0, background: "black", zIndex: 99999 }}
-      onClick={() => Navigation.NavigateBack()}
+      onClick={() => {
+        if (!debugRef.current) Navigation.NavigateBack();
+      }}
     >
       <video
         ref={videoRef}
@@ -449,19 +540,58 @@ export function TrailerPlayer() {
             ))}
         </div>
       )}
-      {!loading && clips.length === 0 && (
+      {debugControls && (
+        <Focusable
+          flow-children="horizontal"
+          onCancelButton={() => Navigation.NavigateBack()}
+          onCancelActionDescription="Exit"
+          onClick={(e: React.MouseEvent) => e.stopPropagation()}
+          style={{ position: "absolute", right: 40, bottom: 40, display: "flex", gap: 10 }}
+        >
+          <DialogButton style={controlButton} onClick={() => step("prev")}>Prev</DialogButton>
+          <DialogButton style={controlButton} onClick={togglePause}>{paused ? "Play" : "Pause"}</DialogButton>
+          <DialogButton style={controlButton} onClick={() => step("next")}>Next</DialogButton>
+        </Focusable>
+      )}
+      {clips.length === 0 && (
         <div
           style={{
             position: "absolute",
             inset: 0,
             display: "flex",
+            flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            color: "#aaa",
+            gap: 18,
+            color: "#cdd9e5",
             fontSize: 26,
+            textAlign: "center",
           }}
         >
-          No trailers available right now.
+          {(() => {
+            const w = waitingText(settings?.source, loading, buildStatus);
+            return (
+              <>
+                {w.spinner && (
+                  <>
+                    <style>{SPINNER_CSS}</style>
+                    <div
+                      style={{
+                        width: 56,
+                        height: 56,
+                        borderRadius: "50%",
+                        border: "5px solid rgba(255,255,255,0.15)",
+                        borderTopColor: "#1a9fff",
+                        animation: "ttv-spin 0.9s linear infinite",
+                      }}
+                    />
+                  </>
+                )}
+                <div>{w.title}</div>
+                {w.detail && <div style={{ fontSize: 16, color: "#8ba3b8" }}>{w.detail}</div>}
+              </>
+            );
+          })()}
         </div>
       )}
     </div>

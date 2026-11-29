@@ -40,3 +40,28 @@ export function playlistInfoLines(
   const position = `trailer ${total ? index + 1 : 0} of ${total}`;
   return [summary, from ? `${position} | from ${from}` : position];
 }
+
+/** What the player shows while it has nothing to play yet. */
+export function waitingText(
+  source: string | undefined,
+  loading: boolean,
+  status: { building: boolean; count: number; total: number } | null,
+): { spinner: boolean; title: string; detail: string | null } {
+  const label = source ? sourceLabel(source) : "";
+  const what = source === "foryou" ? "your For you playlist" : source === "tags" ? "trailers for your tags" : "trailers";
+  if (loading || !status) return { spinner: true, title: "Loading trailers...", detail: null };
+  if (status.building) {
+    const detail =
+      status.total > 0
+        ? `${status.count} of ${status.total} games checked so far`
+        : source === "foryou"
+          ? "Reading your wishlist and library"
+          : "Finding games";
+    return { spinner: true, title: `Building ${what}...`, detail };
+  }
+  return {
+    spinner: false,
+    title: "No trailers available right now.",
+    detail: label ? `Source: ${label}. Try another source or refresh the playlist.` : null,
+  };
+}
