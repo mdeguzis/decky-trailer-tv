@@ -75,6 +75,12 @@ class Plugin:
         self._playlist_built_at: float = 0.0
         self._playlist_building: bool = False
         self._playlist_candidates: int = 0
+        # appid -> why it is in the playlist ("tag:1667", "wishlist", "backlog"),
+        # for the debug overlay. Empty when the appid list came from disk cache.
+        self._origins: dict[int, str] = {}
+        self._foryou_counts: dict[str, int] = {}
+        self._candidates_from_cache = False
+        self._cached_origins: dict[int, str] = {}
         self._update_status: dict[str, Any] = _updater_make_status()
         self._update_lock = threading.Lock()
         self._update_cancel = threading.Event()
@@ -102,16 +108,20 @@ class Plugin:
                 decky.logger.debug("_load_appid_cache: expired | source=%s age=%.0fs", source, age)
                 return None
             appids = data.get("appids", [])
+            # Older cache files have no origins; JSON keys are strings.
+            self._cached_origins = {int(k): v for k, v in (data.get("origins") or {}).items()}
             decky.logger.info("_load_appid_cache: hit | source=%s age=%.0fs count=%d", source, age, len(appids))
             return appids
         except Exception as exc:  # noqa: BLE001
             decky.logger.warning("_load_appid_cache: read failed | source=%s err=%s", source, exc)
             return None
 
-    def _save_appid_cache(self, source: str, appids: list[int]) -> None:
+    def _save_appid_cache(
+        self, source: str, appids: list[int], origins: dict[int, str] | None = None,
+    ) -> None:
         path = self._appid_cache_path(source)
         try:
-            path.write_text(json.dumps({"timestamp": time.time(), "appids": appids}))
+            path.write_text(json.dumps({"timestamp": time.time(), "appids": appids, "origins": origins or {}}))
             decky.logger.debug("_save_appid_cache: saved | source=%s count=%d", source, len(appids))
         except Exception as exc:  # noqa: BLE001
             decky.logger.warning("_save_appid_cache: write failed | source=%s err=%s", source, exc)
@@ -198,6 +208,29 @@ class Plugin:
         asyncio.create_task(self._fill_playlist_bg(source, settings, full_rebuild=full_rebuild))
         return self._playlist
 
+    async def get_playlist_info(self) -> dict[str, Any]:
+        """What the current playlist was built from, for the debug overlay."""
+        settings = load_settings(self._settings_path)
+        tag_ids = list(settings.get("tags") or [])
+        names = {t["tagid"]: t["name"] for t in self._tags_cache}
+        if tag_ids and not names:
+            try:
+                names = {t["tagid"]: t["name"] for t in await self.get_popular_tags()}
+            except Exception as exc:  # noqa: BLE001 - names are cosmetic here
+                decky.logger.debug("get_playlist_info: tag names unavailable | err=%s", exc)
+        return {
+            "source": settings.get("source", "popular"),
+            "built_for": self._playlist_source,
+            "tags": [{"tagid": t, "name": names.get(t, str(t))} for t in tag_ids],
+            "count": len(self._playlist),
+            "candidates": self._playlist_candidates,
+            "building": self._playlist_building,
+            "built_at": self._playlist_built_at,
+            "from_cache": self._candidates_from_cache,
+            "foryou": dict(self._foryou_counts),
+            "backlog_sent": len(self._backlog),
+        }
+
     async def set_backlog(self, appids: list[int]) -> int:
         """Store the frontend's backlog (owned, barely played games) for "foryou"."""
         clean = [int(a) for a in appids if isinstance(a, int) and a > 0] if isinstance(appids, list) else []
@@ -277,16 +310,25 @@ class Plugin:
                     "playlist_bg: fetching candidates | source=%s tags=%s steamid_set=%s backlog=%d",
                     source, tags, bool(steamid), len(backlog),
                 )
+                origins: dict[int, str] = {}
                 appids = await loop.run_in_executor(
                     None,
                     lambda: get_candidate_appids(
-                        curl_json, mode, tags=tags, steamid=steamid, backlog=backlog,
+                        curl_json, mode, tags=tags, steamid=steamid, backlog=backlog, origins=origins,
                     ),
                 )
+                counts = origins.pop(-1, None)
+                if counts:
+                    wish, owned = (int(x) for x in counts.split(","))
+                    self._foryou_counts = {"wishlist": wish, "backlog": owned}
+                self._origins = origins
+                self._candidates_from_cache = False
                 if mode != "foryou":
-                    self._save_appid_cache(source, appids)
+                    self._save_appid_cache(source, appids, origins)
             else:
                 decky.logger.info("playlist_bg: using cached appids | source=%s count=%d", source, len(appids))
+                self._origins = dict(self._cached_origins)
+                self._candidates_from_cache = True
 
             # For additive refresh: skip appids already represented in the playlist.
             if not full_rebuild:
@@ -305,6 +347,10 @@ class Plugin:
             for i in range(0, len(appids), GETITEMS_BATCH):
                 batch = appids[i:i + GETITEMS_BATCH]
                 clips = await loop.run_in_executor(None, fetch_clips_batch, curl_json, batch)
+                for clip in clips:
+                    origin = self._origins.get(clip["appid"])
+                    if origin:
+                        clip["origin"] = origin
                 self._playlist.extend(clips)
                 decky.logger.info(
                     "playlist_bg: batch done | batch=%d/%d clips=%d total=%d",

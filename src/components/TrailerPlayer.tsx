@@ -22,6 +22,8 @@ import {
   restoreIdleDim,
 } from "../lib/steamPower";
 import type { Settings, TrailerClip } from "../lib/types";
+import { getPlaylistInfo, type PlaylistInfo } from "../lib/backend";
+import { playlistInfoLines } from "../lib/playlistInfo";
 
 const UINPUT_NUDGE_MS = 5000;
 
@@ -41,6 +43,8 @@ export function TrailerPlayer() {
   const [index, setIndex] = useState(0);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
+  // Debug: what the playlist was built from (Settings > Debug > Show playlist info).
+  const [playlistInfo, setPlaylistInfo] = useState<PlaylistInfo | null>(null);
   const failuresRef = useRef(0);
   const knownAppidsRef = useRef<Set<number>>(new Set());
   const hasPinRef = useRef(false);
@@ -221,6 +225,18 @@ export function TrailerPlayer() {
       logEvent("INFO", "keep-awake stopped", { strategy });
     };
   }, [settings, strategy]);
+
+  // Debug info line: refresh every 10s so "still loading" and the counts move.
+  useEffect(() => {
+    if (!settings?.showPlaylistInfo) return;
+    const load = () =>
+      void getPlaylistInfo()
+        .then(setPlaylistInfo)
+        .catch((e) => logEvent("WARNING", "get_playlist_info failed", { error: String(e) }));
+    load();
+    const t = window.setInterval(load, 10000);
+    return () => window.clearInterval(t);
+  }, [settings?.showPlaylistInfo]);
 
   // Load playlist + settings on mount; the backend may return a partial list while
   // the background fill is running, so we also poll to append new clips as they arrive.
@@ -422,6 +438,15 @@ export function TrailerPlayer() {
           }}
         >
           {current.name}
+          {settings?.showPlaylistInfo &&
+            playlistInfoLines(playlistInfo, current, index, clips.length).map((line, i) => (
+              <div
+                key={i}
+                style={{ fontSize: 15, fontWeight: 400, fontFamily: "monospace", color: "#cdd9e5", marginTop: i ? 0 : 6 }}
+              >
+                {line}
+              </div>
+            ))}
         </div>
       )}
       {!loading && clips.length === 0 && (

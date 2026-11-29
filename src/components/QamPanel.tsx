@@ -184,6 +184,14 @@ export function QamPanel() {
           onChange={(v) => void update({ debug: v })}
         />
       </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Show playlist info"
+          description="Source, tags and why each game was picked, under the trailer title."
+          checked={settings.showPlaylistInfo}
+          onChange={(v) => void update({ showPlaylistInfo: v })}
+        />
+      </PanelSectionRow>
     </PanelSection>
   );
 }

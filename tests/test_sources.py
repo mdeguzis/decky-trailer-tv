@@ -185,3 +185,25 @@ def test_source_key_includes_sorted_tags_only_for_the_tags_source():
     assert main.source_key({"source": "tags", "tags": []}) == "tags-none"
     assert main.source_key({"source": "popular", "tags": [492]}) == "popular"
     assert main.source_key({}) == "popular"
+
+
+def test_tag_appids_records_the_first_tag_that_found_each_game():
+    pages = {1667: _page(1, 2), 492: _page(2, 3)}
+
+    def fetch(url):
+        tag = int(url.split("tags=")[1].split("&")[0])
+        return pages[tag] if "start=0&" in url else _page()
+
+    origins = {}
+    tag_appids(fetch, [1667, 492], rng=random.Random(0), origins=origins)
+    assert origins == {1: "tag:1667", 2: "tag:1667", 3: "tag:492"}
+
+
+def test_foryou_records_wishlist_vs_backlog_and_counts():
+    origins = {}
+    foryou_appids(lambda u: {"response": {"items": [{"appid": 1}, {"appid": 5}]}},
+                  "765", [5, 6], rng=random.Random(0), origins=origins)
+    counts = origins.pop(-1)
+    assert counts == "2,2"
+    assert origins[1] == "wishlist" and origins[6] == "backlog"
+    assert origins[5] in ("wishlist", "backlog")  # in both lists; first pool to reach it wins

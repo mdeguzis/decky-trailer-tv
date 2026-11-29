@@ -78,11 +78,14 @@ def tag_appids(
     fetch_json: FetchJson,
     tags: Iterable[int],
     rng: random.Random | None = None,
+    origins: dict[int, str] | None = None,
 ) -> list[int]:
     """Union of games for each selected tag (any tag matches), shuffled.
 
     One failed tag is logged and skipped. If every request fails, the last
     error is raised so the build reports a failure instead of an empty list.
+    ``origins`` (optional) gets ``appid -> "tag:<id>"`` for the first tag that
+    found each game, for the debug overlay.
     """
     rng = rng or random.Random()
     wanted = [t for t in dict.fromkeys(int(t) for t in tags) if t > 0][:MAX_TAGS]
@@ -108,6 +111,8 @@ def tag_appids(
                 if aid not in seen:
                     seen.add(aid)
                     out.append(aid)
+                    if origins is not None:
+                        origins[aid] = f"tag:{tag}"
     logger.info(
         "tag_appids: done | tags=%s requests=%d failures=%d appids=%d",
         wanted, requests, failures, len(out),
@@ -136,12 +141,15 @@ def foryou_appids(
     steamid: str | None,
     backlog: Iterable[int],
     rng: random.Random | None = None,
+    origins: dict[int, str] | None = None,
 ) -> list[int]:
     """Wishlist + library backlog, interleaved so neither drowns the other.
 
     ``backlog`` comes from the frontend (owned games with little or no
     playtime). A wishlist failure or a private wishlist degrades to backlog
-    only, and says so in the log.
+    only, and says so in the log. ``origins`` (optional) gets
+    ``appid -> "wishlist" | "backlog"`` plus ``-1 -> "<wishlist>,<backlog>"``
+    counts for the debug overlay.
     """
     rng = rng or random.Random()
     wishlist: list[int] = []
@@ -167,7 +175,11 @@ def foryou_appids(
             if i < len(pool) and pool[i] not in seen:
                 seen.add(pool[i])
                 out.append(pool[i])
+                if origins is not None:
+                    origins[pool[i]] = "wishlist" if pool is wish else "backlog"
     logger.info(
         "foryou_appids: done | wishlist=%d backlog=%d appids=%d", len(wish), len(owned), len(out),
     )
+    if origins is not None:
+        origins[-1] = f"{len(wish)},{len(owned)}"
     return out

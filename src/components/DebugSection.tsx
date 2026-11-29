@@ -86,6 +86,14 @@ export function DebugSection() {
           onChange={(v) => void update({ debug: v })}
         />
       </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Show playlist info"
+          description="Under each trailer's title: the source, picked tags, why this game is in the playlist, and how many trailers loaded."
+          checked={settings.showPlaylistInfo}
+          onChange={(v) => void update({ showPlaylistInfo: v })}
+        />
+      </PanelSectionRow>
       {settings.debug && (
         <>
           <PanelSectionRow>

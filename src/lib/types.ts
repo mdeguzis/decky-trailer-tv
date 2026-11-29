@@ -10,6 +10,8 @@ export interface TrailerClip {
   name: string;
   hls_url: string;
   thumbnail: string | null;
+  /** Why it is in the playlist: "tag:<id>", "wishlist" or "backlog". */
+  origin?: string;
 }
 
 export interface Settings {
@@ -24,4 +26,6 @@ export interface Settings {
   hideSteamScreensaverWarning: boolean;
   /** Steam tag ids for the "tags" source; any match plays. */
   tags: number[];
+  /** Debug: show the playlist/tag info line under the trailer title. */
+  showPlaylistInfo: boolean;
 }

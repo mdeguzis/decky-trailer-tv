@@ -59,6 +59,7 @@ def get_candidate_appids(
     tags: Iterable[int] = (),
     steamid: str | None = None,
     backlog: Iterable[int] = (),
+    origins: dict[int, str] | None = None,
 ) -> list[int]:
     """Return ordered/shuffled candidate app IDs for the given source.
 
@@ -72,10 +73,10 @@ def get_candidate_appids(
     mode = SOURCE_MODE.get(source, "featured")
 
     if mode == "tags":
-        return tag_appids(fetch_json, tags)
+        return tag_appids(fetch_json, tags, origins=origins)
 
     if mode == "foryou":
-        return foryou_appids(fetch_json, steamid, backlog)
+        return foryou_appids(fetch_json, steamid, backlog, origins=origins)
 
     if mode == "steamspy_2w":
         appids = _steamspy_appids(fetch_json, STEAMSPY_2W_URL)

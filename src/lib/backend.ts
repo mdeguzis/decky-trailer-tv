@@ -8,6 +8,20 @@ export interface SteamTag { tagid: number; name: string; }
 export const getPopularTags = callable<[], SteamTag[]>("get_popular_tags");
 /** Owned, barely played games for the "For you" source. Returns the stored count. */
 export const setBacklog = callable<[appids: number[]], number>("set_backlog");
+
+export interface PlaylistInfo {
+  source: string;
+  built_for: string;
+  tags: SteamTag[];
+  count: number;
+  candidates: number;
+  building: boolean;
+  built_at: number;
+  from_cache: boolean;
+  foryou: { wishlist?: number; backlog?: number };
+  backlog_sent: number;
+}
+export const getPlaylistInfo = callable<[], PlaylistInfo>("get_playlist_info");
 export const setSettings = callable<[partial: Partial<Settings>], Settings>("set_settings");
 
 export interface DimSettings {

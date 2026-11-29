@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { originLabel, playlistInfoLines } from "./playlistInfo";
+import type { PlaylistInfo } from "./backend";
+
+const info = (over: Partial<PlaylistInfo> = {}): PlaylistInfo => ({
+  source: "tags",
+  built_for: "tags-699-1667",
+  tags: [{ tagid: 1667, name: "Horror" }, { tagid: 699, name: "Racing" }],
+  count: 78,
+  candidates: 99,
+  building: false,
+  built_at: 0,
+  from_cache: false,
+  foryou: {},
+  backlog_sent: 0,
+  ...over,
+});
+const clip = (origin?: string) => ({ appid: 1, name: "G", hls_url: "u", thumbnail: null, origin });
+
+describe("playlistInfoLines", () => {
+  it("names the tags and which tag found this game", () => {
+    expect(playlistInfoLines(info(), clip("tag:699"), 4, 78)).toEqual([
+      "Tags: Horror, Racing | 78/99 loaded",
+      "trailer 5 of 78 | from Racing",
+    ]);
+  });
+
+  it("flags an empty tag pick, a running build and a cached list", () => {
+    const lines = playlistInfoLines(info({ tags: [], building: true, from_cache: true }), clip(), 0, 3);
+    expect(lines[0]).toBe("Tags: no tags picked | 78/99 loaded, still loading, cached list");
+    expect(lines[1]).toBe("trailer 1 of 3");
+  });
+
+  it("shows For you counts and warns when no backlog arrived", () => {
+    const fy = info({ source: "foryou", tags: [], foryou: { wishlist: 12, backlog: 0 }, backlog_sent: 0 });
+    expect(playlistInfoLines(fy, clip("wishlist"), 0, 12)).toEqual([
+      "For you (wishlist 12, backlog 0, no backlog sent) | 78/99 loaded",
+      "trailer 1 of 12 | from wishlist",
+    ]);
+  });
+
+  it("handles the plain sources and a missing info", () => {
+    expect(playlistInfoLines(info({ source: "popular", tags: [] }), clip(), 0, 0)[1]).toBe("trailer 0 of 0");
+    expect(playlistInfoLines(null, clip(), 0, 1)).toEqual(["Playlist info loading..."]);
+  });
+});
+
+describe("originLabel", () => {
+  it("falls back to the tag id when the name is unknown", () => {
+    expect(originLabel("tag:5", info())).toBe("tag 5");
+    expect(originLabel(undefined, info())).toBeNull();
+  });
+});
