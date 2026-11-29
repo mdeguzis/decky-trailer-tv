@@ -4,6 +4,37 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.1] - 2026-11-29
+
+### Added
+- Wishlist bookmark next to the Store button on the player. It adds the game to
+  your Steam wishlist without leaving the trailer, and removes it when pressed
+  again. The icon is hollow until the game is on your wishlist, and a short note
+  confirms each add or remove.
+
+### Fixed
+- The Store button now opens the game's store page reliably. It used to leave
+  Steam's web browser on a blank page (its address shows as `data:text/html`),
+  especially right after a plugin update.
+  - The store now opens only after the trailer screen has fully closed, and
+    through Decky's `NavigateToSteamWeb` instead of a `steam://` link.
+  - After Decky restarts its plugin loader (every plugin update does this) while
+    Steam keeps running, the first store page opened can still get stuck. The
+    plugin now sends the address a second time on that first open, which we
+    confirmed loads the page.
+  - Why the first open gets stuck is an educated guess, not something we could
+    confirm inside Steam: when Decky restarts it re-attaches to Steam's running
+    interface, and Steam's web browser appears to drop the first address it is
+    given until it has been used once. A full Steam restart does not cause it.
+- The Steam screensaver warning is now a note in the Quick Access panel and on
+  the Settings page, with no popup. The popup could fire for a second at
+  startup, before the plugin knew whether the Deck was on battery.
+
+### Changed
+- Show player controls and Show store link live in the Quick Access panel; the
+  Debug options stay on the Settings page.
+- Player controls are a little smaller.
+
 ## [0.9.0] - 2026-11-29
 
 ### Added
