@@ -175,40 +175,8 @@ export function QamPanel() {
             Navigation.Navigate(SETTINGS_ROUTE);
           }}
         >
-          Settings &amp; Debug
+          Settings
         </ButtonItem>
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField
-          label="Debug"
-          description="Live state, brightness, and keep-awake options are on the Settings page."
-          checked={settings.debug}
-          onChange={(v) => void update({ debug: v })}
-        />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField
-          label="Show playlist info"
-          description="Source, tags and why each game was picked, under the trailer title."
-          checked={settings.showPlaylistInfo}
-          onChange={(v) => void update({ showPlaylistInfo: v })}
-        />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField
-          label="Show player controls"
-          description="Prev, Pause and Next on the player. Buttons work the controls instead of closing it; B closes."
-          checked={settings.showPlayerControls}
-          onChange={(v) => void update({ showPlayerControls: v })}
-        />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField
-          label="Show store link"
-          description="Shopping cart button on the player that opens the store page for the game playing."
-          checked={settings.showStoreLink}
-          onChange={(v) => void update({ showStoreLink: v })}
-        />
       </PanelSectionRow>
     </PanelSection>
   );
