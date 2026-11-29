@@ -19,7 +19,11 @@ export function openStorePage(appid: number): void {
   try {
     const exec = (window as any).SteamClient?.URL?.ExecuteSteamURL;
     if (typeof exec === "function") {
-      const url = `steam://store/${appid}`;
+      // steam://openurl/<store url> rather than steam://store/<appid>: the
+      // latter sometimes left the store browser on its blank data:text/html
+      // page, while openurl reached the app page both from that stuck page and
+      // from the library (Deck, 2026-11-29).
+      const url = `steam://openurl/${STORE_WEB_URL(appid)}`;
       exec(url);
       if (!storeOpenedThisSession) {
         storeOpenedThisSession = true;

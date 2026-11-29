@@ -582,7 +582,7 @@ export function TrailerPlayer() {
 
   const flashNote = (text: string) => {
     setWishlistNote(text);
-    window.setTimeout(() => setWishlistNote((n) => (n === text ? null : n)), 2500);
+    window.setTimeout(() => setWishlistNote((n) => (n === text ? null : n)), 3500);
   };
 
   // Toggle, like Steam's own wishlist button: add when hollow, remove when filled.
@@ -596,13 +596,13 @@ export function TrailerPlayer() {
     });
     if (r.ok) {
       setWishlisted(!removing);
-      flashNote(removing ? "Removed from your wishlist" : "Added to your wishlist");
+      flashNote(removing ? `Removed ${name} from your wishlist` : `Added ${name} to your wishlist`);
     } else if (!removing && r.alreadyWishlisted) {
       // The lookup was stale or unknown; it is on the list, so show it filled.
       setWishlisted(true);
-      flashNote("Already on your wishlist");
+      flashNote(`${name} is already on your wishlist`);
     } else {
-      flashNote(removing ? "Couldn't remove from wishlist" : "Couldn't add to wishlist");
+      flashNote(removing ? `Couldn't remove ${name} from your wishlist` : `Couldn't add ${name} to your wishlist`);
     }
   };
   const openStore = () => {
@@ -697,13 +697,16 @@ export function TrailerPlayer() {
           style={{
             position: "absolute",
             right: 40,
-            bottom: 96,
-            padding: "6px 12px",
-            borderRadius: 4,
+            bottom: 92,
+            maxWidth: 520,
+            padding: "10px 16px",
+            borderRadius: 6,
             background: "#171a21",
-            border: "1px solid rgba(255,255,255,0.12)",
-            color: "#67c1f5",
-            fontSize: 14,
+            border: "1px solid #67c1f5",
+            boxShadow: "0 4px 16px rgba(0,0,0,0.6)",
+            color: "#dcdedf",
+            fontSize: 16,
+            fontWeight: 600,
             pointerEvents: "none",
           }}
         >
