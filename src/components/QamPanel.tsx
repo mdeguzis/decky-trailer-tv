@@ -178,6 +178,22 @@ export function QamPanel() {
           Settings
         </ButtonItem>
       </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Show player controls"
+          description="Prev, Pause and Next on the player. Buttons work the controls instead of closing it; B closes."
+          checked={settings.showPlayerControls}
+          onChange={(v) => void update({ showPlayerControls: v })}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Show store link"
+          description="Store and wishlist buttons on the player for the game playing. The bookmark adds or removes it from your wishlist."
+          checked={settings.showStoreLink}
+          onChange={(v) => void update({ showStoreLink: v })}
+        />
+      </PanelSectionRow>
     </PanelSection>
   );
 }

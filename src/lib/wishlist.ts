@@ -114,15 +114,31 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
+type WishlistMethod = "Wishlist.AddToWishlist#1" | "Wishlist.RemoveFromWishlist#1";
+
 /** Add `appid` to the signed-in user's wishlist. Never throws. */
-export async function addToWishlist(appid: number): Promise<WishlistResult> {
+export function addToWishlist(appid: number): Promise<WishlistResult> {
+  return callWishlist("Wishlist.AddToWishlist#1", appid);
+}
+
+/** Remove `appid` from the wishlist (same packet shape, verified with Hades). */
+export function removeFromWishlist(appid: number): Promise<WishlistResult> {
+  return callWishlist("Wishlist.RemoveFromWishlist#1", appid);
+}
+
+async function callWishlist(method: WishlistMethod, appid: number): Promise<WishlistResult> {
   try {
     const cm = (window as any).g_FriendsUIApp?.m_CMInterface;
-    const send = (window as any).SteamClient?.SharedConnection?.SendMsgAndAwaitBinaryResponse;
-    if (!cm?.m_hSharedConnection || typeof send !== "function") {
+    const shared = (window as any).SteamClient?.SharedConnection;
+    if (!cm?.m_hSharedConnection || typeof shared?.SendMsgAndAwaitBinaryResponse !== "function") {
       return { ok: false, alreadyWishlisted: false, eresult: null, error: "Steam connection unavailable" };
     }
-    const raw = await send(cm.m_hSharedConnection, toBase64(buildAppidServicePacket("Wishlist.AddToWishlist#1", appid)));
+    // Must be called as a method: detached, the native binding throws
+    // "Unknown method" (Deck log 2026-11-29).
+    const raw = await shared.SendMsgAndAwaitBinaryResponse(
+      cm.m_hSharedConnection,
+      toBase64(buildAppidServicePacket(method, appid)),
+    );
     const bytes =
       raw instanceof ArrayBuffer
         ? new Uint8Array(raw)

@@ -94,22 +94,6 @@ export function DebugSection() {
           onChange={(v) => void update({ showPlaylistInfo: v })}
         />
       </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField
-          label="Show player controls"
-          description="Prev, Pause and Next at the bottom right of the player. While on, buttons work the controls instead of closing the screensaver; B closes it."
-          checked={settings.showPlayerControls}
-          onChange={(v) => void update({ showPlayerControls: v })}
-        />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField
-          label="Show store link"
-          description="A green store button on the player that opens the Steam store page for the trailer playing, and a bookmark that adds it to your wishlist without leaving. While on, buttons work the bar instead of closing the screensaver; B closes it."
-          checked={settings.showStoreLink}
-          onChange={(v) => void update({ showStoreLink: v })}
-        />
-      </PanelSectionRow>
       {settings.debug && (
         <>
           <PanelSectionRow>

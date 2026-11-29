@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import { DialogButton, Focusable, Navigation } from "@decky/ui";
 import { FaBookmark, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaStepBackward, FaStepForward } from "react-icons/fa";
-import { addToWishlist, isOnWishlist } from "../lib/wishlist";
+import { addToWishlist, isOnWishlist, removeFromWishlist } from "../lib/wishlist";
 import { openStorePage } from "../lib/steamStore";
 import {
   getPlaylist,
@@ -585,22 +585,24 @@ export function TrailerPlayer() {
     window.setTimeout(() => setWishlistNote((n) => (n === text ? null : n)), 2500);
   };
 
-  const addWishlist = async () => {
+  // Toggle, like Steam's own wishlist button: add when hollow, remove when filled.
+  const toggleWishlist = async () => {
     if (!current) return;
     const { appid, name } = current;
-    if (wishlisted) {
-      flashNote("Already on your wishlist");
-      return;
-    }
-    const r = await addToWishlist(appid);
-    logEvent(r.ok || (!r.ok && r.alreadyWishlisted) ? "INFO" : "WARNING", "player control: wishlist", {
-      appid, name, ...r, method: "Wishlist.AddToWishlist#1 via SharedConnection",
+    const removing = wishlisted === true;
+    const r = removing ? await removeFromWishlist(appid) : await addToWishlist(appid);
+    logEvent(r.ok ? "INFO" : "WARNING", "player control: wishlist", {
+      appid, name, action: removing ? "remove" : "add", ...r, via: "SharedConnection",
     });
-    if (r.ok || r.alreadyWishlisted) {
+    if (r.ok) {
+      setWishlisted(!removing);
+      flashNote(removing ? "Removed from your wishlist" : "Added to your wishlist");
+    } else if (!removing && r.alreadyWishlisted) {
+      // The lookup was stale or unknown; it is on the list, so show it filled.
       setWishlisted(true);
-      flashNote(r.ok ? "Added to your wishlist" : "Already on your wishlist");
+      flashNote("Already on your wishlist");
     } else {
-      flashNote("Couldn't add to wishlist");
+      flashNote(removing ? "Couldn't remove from wishlist" : "Couldn't add to wishlist");
     }
   };
   const openStore = () => {
@@ -743,7 +745,7 @@ export function TrailerPlayer() {
               style={wishlistButton(focusedControl === "wishlist")}
               onFocus={() => setFocusedControl("wishlist")}
               onBlur={() => setFocusedControl((f) => (f === "wishlist" ? null : f))}
-              onClick={() => void addWishlist()}
+              onClick={() => void toggleWishlist()}
             >
               {wishlisted ? <FaBookmark /> : <FaRegBookmark />}
             </TtButton>

@@ -56,3 +56,12 @@ describe("parseServiceReply + wishlistResultFrom", () => {
     expect(readVarintFields(msg)).toEqual({ 13: 1 });
   });
 });
+
+describe("remove packet", () => {
+  it("uses the same framing with the RemoveFromWishlist job name", () => {
+    const pkt = buildAppidServicePacket("Wishlist.RemoveFromWishlist#1", 1145360);
+    const hlen = new DataView(pkt.buffer).getUint32(4, true);
+    expect(new TextDecoder().decode(pkt.subarray(10, 8 + hlen))).toBe("Wishlist.RemoveFromWishlist#1");
+    expect(hex(pkt.subarray(8 + hlen))).toBe("0890f445");
+  });
+});
