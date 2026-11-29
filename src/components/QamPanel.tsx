@@ -49,7 +49,7 @@ export function QamPanel() {
         <PanelSectionRow>
           <ButtonItem
             layout="below"
-            description={`Steam's own screensaver is still on ${stillOnLabel(steamSaver)}. Trailer TV isn't compatible with it.`}
+            description={`Steam's own screensaver is on ${stillOnLabel(steamSaver)}. Trailer TV isn't compatible with it.`}
             onClick={() =>
               showSteamScreensaverModal(steamSaver, () => void update({ hideSteamScreensaverWarning: true }))
             }

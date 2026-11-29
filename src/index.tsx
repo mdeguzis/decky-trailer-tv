@@ -81,7 +81,7 @@ function startIdleWatcher() {
   // while it is on, unless the user said not to.
   const checkSteamScreensaver = () => {
     const ss: SteamScreensaverState = steamScreensaverState();
-    const key = `${ss.supported}|${ss.on}|${ss.acSec}|${ss.batterySec}|${ss.currentId}`;
+    const key = `${ss.supported}|${ss.on}|${ss.onAC}|${ss.acSec}|${ss.batterySec}|${ss.currentId}`;
     if (key !== lastScreensaverKey) {
       lastScreensaverKey = key;
       logEvent(ss.on ? "WARNING" : "INFO", "steam screensaver state", {
@@ -279,6 +279,9 @@ function startIdleWatcher() {
   };
 
   const tick = window.setInterval(() => {
+    // Cheap read of settingsStore; logs only on change. Running it every tick
+    // follows a power-source switch (battery <-> plugged in) within a second.
+    checkSteamScreensaver();
     const gameRunning = isGameRunning();
     // Log every game start/stop transition (once per change, never per tick) so
     // the guard is verifiable from logs alone.

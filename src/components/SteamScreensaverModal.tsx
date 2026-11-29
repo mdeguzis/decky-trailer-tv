@@ -4,7 +4,7 @@
 // to switch it off safely yet, so we tell the user where the setting lives.
 
 import { ConfirmModal, showModal } from "@decky/ui";
-import { stillOnLabel, type SteamScreensaverState } from "../lib/steamScreensaver";
+import { otherSourceLabel, stillOnLabel, type SteamScreensaverState } from "../lib/steamScreensaver";
 
 interface Props {
   state: SteamScreensaverState;
@@ -36,8 +36,9 @@ function SteamScreensaverModal({ state, onDontShowAgain, closeModal }: Props) {
           <b>When On Battery and Idle</b> and <b>When Plugged In and Idle</b>.
         </p>
         <p style={{ marginBottom: 0, opacity: 0.75 }}>
-          Still on: {stillOnLabel(state)}. Each power source has its own setting, so turning off
-          one leaves the other running.
+          On right now: {stillOnLabel(state)}.
+          {otherSourceLabel(state) && ` It is also on ${otherSourceLabel(state)}, which takes over when you switch.`}{" "}
+          Each power source has its own setting.
         </p>
       </div>
     </ConfirmModal>

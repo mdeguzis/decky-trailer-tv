@@ -16,6 +16,8 @@
 // Steam's covers it a few seconds later because nothing resets Steam's idle
 // timer while a trailer plays. So when Steam's is on, the user has to pick.
 
+import { isOnAC } from "./steamPower";
+
 // Field names exactly as Steam's settingsStore exposes them.
 export interface ScreensaverClientSettings {
   screensaver_current_id?: string;
@@ -27,8 +29,12 @@ export interface ScreensaverClientSettings {
 export interface SteamScreensaverState {
   /** The client has Steam's screensaver feature (beta 2026-09-09 / stable 2026-10-13 or later). */
   supported: boolean;
-  /** Steam's screensaver will start on AC, on battery, or both. */
+  /** Steam's screensaver will start on the power source in use right now. */
   on: boolean;
+  /** Which power source `on` was judged for. */
+  onAC: boolean;
+  /** Timeout for the current power source (0 = Disabled). */
+  activeSec: number;
   currentId: string | null;
   acSec: number;
   batterySec: number;
@@ -45,13 +51,19 @@ const seconds = (v: unknown): number => (typeof v === "number" && v > 0 ? v : 0)
 /** Pure read of Steam's screensaver state from settingsStore.m_ClientSettings. */
 export function readSteamScreensaver(
   cs: ScreensaverClientSettings | null | undefined,
+  onAC: boolean,
 ): SteamScreensaverState {
   const supported = !!cs && typeof cs.screensaver_current_id === "string";
   const acSec = seconds(cs?.system_idle_screensaver_ac_sec);
   const batterySec = seconds(cs?.system_idle_screensaver_battery_sec);
+  // Only the power source in use matters: on battery with battery Disabled,
+  // a plugged-in timeout cannot fire (verified on the Deck 2026-11-29).
+  const activeSec = onAC ? acSec : batterySec;
   return {
     supported,
-    on: supported && (acSec > 0 || batterySec > 0),
+    on: supported && activeSec > 0,
+    onAC,
+    activeSec,
     currentId: supported ? (cs!.screensaver_current_id ?? null) : null,
     acSec,
     batterySec,
@@ -59,12 +71,13 @@ export function readSteamScreensaver(
   };
 }
 
-/** Live state from Steam's settingsStore (null-safe outside Game Mode). */
+/** Live state from Steam's settingsStore for the current power source. */
 export function steamScreensaverState(): SteamScreensaverState {
+  const ac = isOnAC();
   try {
-    return readSteamScreensaver((window as any).settingsStore?.m_ClientSettings);
+    return readSteamScreensaver((window as any).settingsStore?.m_ClientSettings, ac);
   } catch {
-    return readSteamScreensaver(null);
+    return readSteamScreensaver(null, ac);
   }
 }
 
@@ -76,10 +89,13 @@ export function formatTimeout(sec: number): string {
   return `${sec} sec`;
 }
 
-/** Which power sources still start Steam's screensaver, e.g. "plugged in (5 min)". */
+/** The current power source's setting, e.g. "on battery (5 min)". */
 export function stillOnLabel(state: SteamScreensaverState): string {
-  const parts: string[] = [];
-  if (state.batterySec > 0) parts.push(`on battery (${formatTimeout(state.batterySec)})`);
-  if (state.acSec > 0) parts.push(`plugged in (${formatTimeout(state.acSec)})`);
-  return parts.join(" and ");
+  return `${state.onAC ? "plugged in" : "on battery"} (${formatTimeout(state.activeSec)})`;
+}
+
+/** The other source's setting when it is also on, for the popup; "" otherwise. */
+export function otherSourceLabel(state: SteamScreensaverState): string {
+  const otherSec = state.onAC ? state.batterySec : state.acSec;
+  return otherSec > 0 ? `${state.onAC ? "on battery" : "plugged in"} (${formatTimeout(otherSec)})` : "";
 }
