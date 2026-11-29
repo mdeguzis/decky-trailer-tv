@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-11-29
+
+### Added
+- Store link on the player. Turn on "Show store link" and a green cart button
+  opens the Steam store page for the game whose trailer is playing. It goes
+  through your PIN lock first, the same as any other way out of the
+  screensaver.
+- "Show player controls" is now its own setting instead of riding on Debug.
+  Prev, Pause and Next are compact Steam-blue icons; while the bar is showing,
+  buttons work it instead of closing the screensaver, and B closes it.
+
+### Fixed
+- Restart plugin after an update now restarts the plugin backend too. Before,
+  only the interface reloaded, so the old backend kept running and quietly
+  ignored new settings such as "Show playlist info". If an update is installed
+  but not active yet, the Quick Access panel and Settings now show "Restart to
+  finish update".
+
 ## [0.8.0] - 2026-11-29
 
 ### Added
