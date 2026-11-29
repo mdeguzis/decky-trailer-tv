@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import { DialogButton, Focusable, Navigation } from "@decky/ui";
+import { FaPause, FaPlay, FaShoppingCart, FaStepBackward, FaStepForward } from "react-icons/fa";
+import { openStorePage } from "../lib/steamStore";
 import {
   getPlaylist,
   getSettings,
@@ -74,7 +76,41 @@ const controlButton = (focused: boolean): React.CSSProperties => ({
   boxShadow: focused ? "0 0 0 2px #1a9fff" : "none",
 });
 
-type ControlId = "prev" | "pause" | "next";
+type ControlId = "prev" | "pause" | "next" | "store";
+
+// Compact icon buttons in Steam's Game Mode blue: blue glyph on the dark slate,
+// solid blue with a white glyph when focused.
+const STEAM_BLUE = "#1a9fff";
+const iconButton = (focused: boolean): React.CSSProperties => ({
+  minWidth: 0,
+  width: 52,
+  height: 44,
+  padding: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  fontSize: 18,
+  border: "none",
+  borderRadius: 4,
+  background: focused ? STEAM_BLUE : STEAM.button,
+  color: focused ? "#ffffff" : STEAM_BLUE,
+  boxShadow: focused ? "0 0 0 2px #ffffff" : "none",
+});
+
+// Steam store's green "Add to Cart" button (btn_green_steamui).
+const storeButton = (focused: boolean): React.CSSProperties => ({
+  ...controlButton(false),
+  width: "auto",
+  padding: "10px 16px",
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  background: focused
+    ? "linear-gradient(to right, #8ed629 5%, #6aa621 95%)"
+    : "linear-gradient(to right, #75b022 5%, #588a1b 95%)",
+  color: focused ? "#ffffff" : "#d2efa9",
+  boxShadow: focused ? "0 0 0 2px #1a9fff" : "none",
+});
 
 // DialogButton's typings omit onFocus/onBlur, which it passes through.
 const TtButton = DialogButton as React.ComponentType<
@@ -372,8 +408,8 @@ export function TrailerPlayer() {
   }, [clips.length]);
 
   useEffect(() => {
-    controlsRef.current = !!settings?.showPlayerControls;
-  }, [settings?.showPlayerControls]);
+    controlsRef.current = !!settings?.showPlayerControls || !!settings?.showStoreLink;
+  }, [settings?.showPlayerControls, settings?.showStoreLink]);
 
   useEffect(() => {
     const v = videoRef.current;
@@ -493,6 +529,19 @@ export function TrailerPlayer() {
   }, [current, clips.length, settings]);
 
   const showControls = !!settings?.showPlayerControls && clips.length > 0;
+  const showStore = !!settings?.showStoreLink && !!current;
+  const openStore = () => {
+    if (!current) return;
+    const appid = current.appid;
+    logEvent("INFO", "player control: store page", { appid, name: current.name });
+    // Leave the screensaver the same way input does: lock first when a PIN is
+    // set, so the store button can never get past the lock screen.
+    const lock = lockSteamScreen();
+    logEvent(lock.ok ? "INFO" : "WARNING", "lock_screen result", { ...lock, via: "store button" });
+    Navigation.NavigateBack();
+    // Open after the player route is gone so Back doesn't close the store too.
+    window.setTimeout(() => openStorePage(appid), 150);
+  };
   const step = (dir: "prev" | "next") => {
     setIndex((i) => (dir === "next" ? nextIndex(i, clips.length) : prevIndex(i, clips.length)));
     logEvent("INFO", `player control: ${dir}`, { from: index, total: clips.length });
@@ -566,7 +615,7 @@ export function TrailerPlayer() {
             ))}
         </div>
       )}
-      {showControls && (
+      {(showControls || showStore) && (
         <Focusable
           flow-children="horizontal"
           onCancelButton={() => Navigation.NavigateBack()}
@@ -585,14 +634,25 @@ export function TrailerPlayer() {
             boxShadow: "0 4px 16px rgba(0,0,0,0.6)",
           }}
         >
-          {([
-            ["prev", "Prev", () => step("prev")],
-            ["pause", paused ? "Play" : "Pause", togglePause],
-            ["next", "Next", () => step("next")],
-          ] as [ControlId, string, () => void][]).map(([id, label, onClick]) => (
+          {showStore && (
+            <TtButton
+              style={storeButton(focusedControl === "store")}
+              onFocus={() => setFocusedControl("store")}
+              onBlur={() => setFocusedControl((f) => (f === "store" ? null : f))}
+              onClick={openStore}
+            >
+              <FaShoppingCart />
+              Store
+            </TtButton>
+          )}
+          {showControls && ([
+            ["prev", <FaStepBackward />, () => step("prev")],
+            ["pause", paused ? <FaPlay /> : <FaPause />, togglePause],
+            ["next", <FaStepForward />, () => step("next")],
+          ] as [ControlId, React.ReactNode, () => void][]).map(([id, label, onClick]) => (
             <TtButton
               key={id}
-              style={controlButton(focusedControl === id)}
+              style={iconButton(focusedControl === id)}
               onFocus={() => setFocusedControl(id)}
               onBlur={() => setFocusedControl((f) => (f === id ? null : f))}
               onClick={onClick}

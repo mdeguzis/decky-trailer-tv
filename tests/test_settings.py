@@ -60,3 +60,10 @@ def test_show_player_controls_defaults_off_and_persists(tmp_path):
     assert load_settings(path)["showPlayerControls"] is False
     save_settings(path, {"showPlayerControls": True})
     assert load_settings(path)["showPlayerControls"] is True
+
+
+def test_show_store_link_defaults_off_and_persists(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["showStoreLink"] is False
+    save_settings(path, {"showStoreLink": True})
+    assert load_settings(path)["showStoreLink"] is True

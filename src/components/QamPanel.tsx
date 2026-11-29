@@ -202,6 +202,14 @@ export function QamPanel() {
           onChange={(v) => void update({ showPlayerControls: v })}
         />
       </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Show store link"
+          description="Shopping cart button on the player that opens the store page for the game playing."
+          checked={settings.showStoreLink}
+          onChange={(v) => void update({ showStoreLink: v })}
+        />
+      </PanelSectionRow>
     </PanelSection>
   );
 }

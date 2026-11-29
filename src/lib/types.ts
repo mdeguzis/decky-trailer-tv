@@ -32,4 +32,6 @@ export interface Settings {
   preloadPlaylists: boolean;
   /** Prev / Pause / Next on the player. While on, input drives them and B exits. */
   showPlayerControls: boolean;
+  /** Green store button on the player that opens the playing game's store page. */
+  showStoreLink: boolean;
 }

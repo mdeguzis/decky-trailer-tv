@@ -19,6 +19,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "showPlaylistInfo": False,  # debug: source/tags/origin line under the trailer title
     "preloadPlaylists": True,   # load a small first batch of every source at startup
     "showPlayerControls": False,  # Prev / Pause / Next on the player; input no longer exits
+    "showStoreLink": False,  # store button on the player for the trailer playing
 }
 
 MAX_TAGS = 10
