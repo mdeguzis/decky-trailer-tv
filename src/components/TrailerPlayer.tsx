@@ -48,13 +48,38 @@ function prevIndex(current: number, length: number): number {
   return (current - 1 + length) % length;
 }
 
-const controlButton: React.CSSProperties = {
+// Steam's Game Mode palette: solid dark bar, slate buttons, and the white
+// focus fill Steam uses on its own dialog buttons. Translucent buttons over
+// a bright trailer were unreadable (Deck screenshot 2026-11-29), and a fixed
+// background hid Steam's focus highlight, so focus is drawn here.
+const STEAM = {
+  bar: "#171a21",
+  barBorder: "rgba(255,255,255,0.12)",
+  button: "#3d4450",
+  text: "#dcdedf",
+  focusBg: "#ffffff",
+  focusText: "#0e141b",
+} as const;
+
+const controlButton = (focused: boolean): React.CSSProperties => ({
   minWidth: 0,
-  width: 96,
-  padding: "8px 0",
-  fontSize: 14,
-  background: "rgba(20,24,30,0.75)",
-};
+  width: 104,
+  padding: "10px 0",
+  fontSize: 15,
+  fontWeight: 600,
+  border: "none",
+  borderRadius: 4,
+  background: focused ? STEAM.focusBg : STEAM.button,
+  color: focused ? STEAM.focusText : STEAM.text,
+  boxShadow: focused ? "0 0 0 2px #1a9fff" : "none",
+});
+
+type ControlId = "prev" | "pause" | "next";
+
+// DialogButton's typings omit onFocus/onBlur, which it passes through.
+const TtButton = DialogButton as React.ComponentType<
+  React.ComponentProps<typeof DialogButton> & { onFocus?: () => void; onBlur?: () => void }
+>;
 
 // Ignore input for a moment after launch so the button/tap that started the
 // screensaver doesn't immediately dismiss it.
@@ -71,6 +96,7 @@ export function TrailerPlayer() {
   // Debug mode swaps "any input exits" for on-screen Prev / Pause / Next.
   const debugRef = useRef(false);
   const [paused, setPaused] = useState(false);
+  const [focusedControl, setFocusedControl] = useState<ControlId | null>(null);
   // Debug: what the playlist was built from (Settings > Debug > Show playlist info).
   const [playlistInfo, setPlaylistInfo] = useState<PlaylistInfo | null>(null);
   const failuresRef = useRef(0);
@@ -546,11 +572,34 @@ export function TrailerPlayer() {
           onCancelButton={() => Navigation.NavigateBack()}
           onCancelActionDescription="Exit"
           onClick={(e: React.MouseEvent) => e.stopPropagation()}
-          style={{ position: "absolute", right: 40, bottom: 40, display: "flex", gap: 10 }}
+          style={{
+            position: "absolute",
+            right: 40,
+            bottom: 36,
+            display: "flex",
+            gap: 10,
+            padding: 10,
+            borderRadius: 6,
+            background: STEAM.bar,
+            border: `1px solid ${STEAM.barBorder}`,
+            boxShadow: "0 4px 16px rgba(0,0,0,0.6)",
+          }}
         >
-          <DialogButton style={controlButton} onClick={() => step("prev")}>Prev</DialogButton>
-          <DialogButton style={controlButton} onClick={togglePause}>{paused ? "Play" : "Pause"}</DialogButton>
-          <DialogButton style={controlButton} onClick={() => step("next")}>Next</DialogButton>
+          {([
+            ["prev", "Prev", () => step("prev")],
+            ["pause", paused ? "Play" : "Pause", togglePause],
+            ["next", "Next", () => step("next")],
+          ] as [ControlId, string, () => void][]).map(([id, label, onClick]) => (
+            <TtButton
+              key={id}
+              style={controlButton(focusedControl === id)}
+              onFocus={() => setFocusedControl(id)}
+              onBlur={() => setFocusedControl((f) => (f === id ? null : f))}
+              onClick={onClick}
+            >
+              {label}
+            </TtButton>
+          ))}
         </Focusable>
       )}
       {clips.length === 0 && (
