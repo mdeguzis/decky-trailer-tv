@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.5] - 2026-11-29
+
+### Added
+- Content controls on the Settings page.
+  - The five Steam content warnings (the same ones as Steam's Mature Content
+    preferences) are "show" boxes. Like Steam, only General Mature Content is
+    shown by default.
+  - The first time Trailer TV runs it copies your Steam store preferences. You
+    can change any box afterwards; a status line says whether they match Steam,
+    are your own choices or are the defaults, and "Use my Steam store
+    preferences" and "Reset to defaults" put them back.
+  - Family-friendly hides all of them, skips games rated ESRB M or AO and PEGI
+    16 or 18, and only plays trailers Steam marks as suitable for all ages.
+  - Games the community tagged Sexual Content, Nudity or Hentai are skipped by
+    default, even without a content warning, and those tags are left out of the
+    tag picker.
+- Show playlist info now shows how a build is going ("897 trailers from 1077
+  games, checking 600/1077..."), the game list cache, and a top-right panel with
+  each playlist's preload. It refreshes every 2 seconds.
+
+### Changed
+- Playlists you play most are preloaded first.
+- Trailer titles have a black outline so they stay readable on bright frames.
+- A little more space above help text in Settings and the Quick Access panel.
+
+### Fixed
+- The trailer count in the player climbs while a playlist is still building,
+  instead of only every 20 seconds.
+
 ## [0.9.4] - 2026-11-29
 
 ### Added
