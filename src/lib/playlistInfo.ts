@@ -45,7 +45,9 @@ export function playlistInfoLines(
   // Candidates are games; some have no trailer or are filtered out, so the
   // trailer count stops short of the game count even when the build is done.
   summary += `: ${info.count} trailers from ${info.candidates} games`;
-  if (info.building) summary += `, checking ${info.checked ?? info.count}/${info.candidates}...`;
+  // The build is usually done in seconds, before the player opens; say so
+  // instead of leaving numbers that look frozen.
+  summary += info.building ? `, checking ${info.checked ?? info.count}/${info.candidates}...` : " (done)";
 
   const from = originLabel(clip?.origin, info);
   const position = `trailer ${total ? index + 1 : 0} of ${total}`;

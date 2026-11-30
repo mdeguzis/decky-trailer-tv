@@ -20,7 +20,7 @@ const clip = (origin?: string) => ({ appid: 1, name: "G", hls_url: "u", thumbnai
 describe("playlistInfoLines", () => {
   it("names the tags and which tag found this game", () => {
     expect(playlistInfoLines(info(), clip("tag:699"), 4, 78)).toEqual([
-      "Tags: Horror, Racing: 78 trailers from 99 games",
+      "Tags: Horror, Racing: 78 trailers from 99 games (done)",
       "trailer 5 of 78 | from Racing",
     ]);
   });
@@ -34,7 +34,7 @@ describe("playlistInfoLines", () => {
   it("shows For you counts and warns when no backlog arrived", () => {
     const fy = info({ source: "foryou", tags: [], foryou: { wishlist: 12, backlog: 0 }, backlog_sent: 0 });
     expect(playlistInfoLines(fy, clip("wishlist"), 0, 12)).toEqual([
-      "For you (wishlist 12, backlog 0, no backlog sent): 78 trailers from 99 games",
+      "For you (wishlist 12, backlog 0, no backlog sent): 78 trailers from 99 games (done)",
       "trailer 1 of 12 | from wishlist",
     ]);
   });
@@ -76,7 +76,7 @@ describe("waitingText", () => {
 describe("wishlist source labels", () => {
   it("names the wishlist and its size", () => {
     const wl = info({ source: "wishlist", tags: [], foryou: { wishlist: 1078, backlog: 0 } });
-    expect(playlistInfoLines(wl, clip("wishlist"), 0, 78)[0]).toBe("Wishlist (1078 games): 78 trailers from 99 games");
+    expect(playlistInfoLines(wl, clip("wishlist"), 0, 78)[0]).toBe("Wishlist (1078 games): 78 trailers from 99 games (done)");
     expect(waitingText("wishlist", false, { building: true, count: 0, total: 0 })).toEqual({
       spinner: true, title: "Building your wishlist playlist...", detail: "Reading your wishlist",
     });

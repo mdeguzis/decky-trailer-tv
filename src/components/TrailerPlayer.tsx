@@ -801,8 +801,9 @@ export function TrailerPlayer() {
           style={{
             position: "absolute",
             right: 16,
-            top: "50%",
-            transform: "translateY(-50%)",
+            // Top right, under Steam's top bar; below the control bar when that
+            // is top right too.
+            top: controlsPos === "top-right" ? 56 + 48 + 12 : 56,
             maxWidth: 420,
             padding: "8px 12px",
             background: "rgba(0,0,0,0.6)",
