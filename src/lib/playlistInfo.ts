@@ -57,7 +57,8 @@ export function playlistInfoLines(
     : (c.list_from_cache && c.list_age_s != null
         ? `cache: game list ${formatAge(c.list_age_s)} old (refreshes after ${formatAge(c.list_ttl_s)})`
         : "cache: game list fetched fresh") +
-      ` | ${c.preloaded_sources} playlists preloaded | ${c.tags_cached} tags cached`;
+      // Preloads have their own column (top right); don't repeat them here.
+      ` | ${c.tags_cached} tags cached`;
   return [summary, from ? `${position} | from ${from}` : position, ...(cache ? [cache] : [])];
 }
 

@@ -89,7 +89,7 @@ describe("cache line", () => {
   it("shows the cached list age or a fresh fetch", () => {
     const cached = info({ cache: { list_from_cache: true, list_age_s: 7500, list_ttl_s: 21600, tags_cached: 429, preloaded_sources: 4 } });
     expect(playlistInfoLines(cached, clip(), 0, 1)[2]).toBe(
-      "cache: game list 2h 5m old (refreshes after 6h 0m) | 4 playlists preloaded | 429 tags cached",
+      "cache: game list 2h 5m old (refreshes after 6h 0m) | 429 tags cached",
     );
     const fresh = info({ cache: { list_from_cache: false, list_age_s: null, list_ttl_s: 21600, tags_cached: 0, preloaded_sources: 0 } });
     expect(playlistInfoLines(fresh, clip(), 0, 1)[2]).toMatch(/^cache: game list fetched fresh/);
