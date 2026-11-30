@@ -82,14 +82,14 @@ export function QamPanel() {
       )}
       {settings.source === "foryou" && (
         <PanelSectionRow>
-          <div style={{ fontSize: 12, opacity: 0.75 }}>
+          <div style={{ fontSize: 12, opacity: 0.75, paddingTop: 12 }}>
             Your Steam wishlist plus games you own and have played under an hour.
           </div>
         </PanelSectionRow>
       )}
       {settings.source === "wishlist" && (
         <PanelSectionRow>
-          <div style={{ fontSize: 12, opacity: 0.75 }}>Trailers for the games on your Steam wishlist.</div>
+          <div style={{ fontSize: 12, opacity: 0.75, paddingTop: 12 }}>Trailers for the games on your Steam wishlist.</div>
         </PanelSectionRow>
       )}
       <PanelSectionRow>
@@ -168,7 +168,7 @@ export function QamPanel() {
         </ButtonItem>
       </PanelSectionRow>
       <PanelSectionRow>
-        <div style={{ fontSize: 12, opacity: 0.75 }}>
+        <div style={{ fontSize: 12, opacity: 0.75, paddingTop: 12 }}>
           Player controls, title, store link and controls position are under Settings.
         </div>
       </PanelSectionRow>

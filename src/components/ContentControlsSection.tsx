@@ -67,7 +67,7 @@ export function ContentControlsSection() {
         />
       </PanelSectionRow>
       <PanelSectionRow>
-        <div style={{ fontSize: 12, opacity: 0.75, paddingTop: 4 }}>
+        <div style={{ fontSize: 12, opacity: 0.75, paddingTop: 16 }}>
           Show trailers for games with these Steam content warnings. Like Steam, only General Mature
           Content is on by default; your Steam store preferences are copied in the first time.
         </div>
@@ -85,7 +85,7 @@ export function ContentControlsSection() {
         </PanelSectionRow>
       ))}
       <PanelSectionRow>
-        <div style={{ fontSize: 12, color: "#67c1f5", padding: "4px 0" }}>
+        <div style={{ fontSize: 12, color: "#67c1f5", padding: "16px 0 4px" }}>
           {syncNote ?? contentStatus(settings.contentSource, family)}
         </div>
       </PanelSectionRow>
