@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
-import { DialogButton, Focusable, Navigation } from "@decky/ui";
+import { DialogButton, Focusable, Navigation, findSP } from "@decky/ui";
 import { FaBookmark, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaStepBackward, FaStepForward } from "react-icons/fa";
 import { addToWishlist, isOnWishlist, removeFromWishlist } from "../lib/wishlist";
 import {
@@ -205,13 +205,28 @@ export function TrailerPlayer() {
     };
     const domEvents: (keyof WindowEventMap)[] = ["mousemove", "wheel", "touchstart", "pointerdown"];
     const onDom = (e: Event) => onReveal(e.type);
-    domEvents.forEach((evt) => window.addEventListener(evt, onDom, true));
-    window.addEventListener("keydown", onKey, true);
+    // The player is drawn in the Big Picture window, not the SharedJSContext
+    // window this code runs in, so touch/mouse/keys arrive there. Listening on
+    // `window` alone never saw them (checked on the Deck 2026-11-29).
+    let sp: Window | null = null;
+    try {
+      sp = findSP();
+    } catch {
+      sp = null;
+    }
+    const targets = Array.from(new Set([window, sp].filter((w): w is Window => !!w)));
+    for (const t of targets) {
+      domEvents.forEach((evt) => t.addEventListener(evt, onDom, true));
+      t.addEventListener("keydown", onKey, true);
+    }
+    logEvent("DEBUG", "player input listeners", { windows: targets.length, bigPicture: !!sp && sp !== window });
     const stopController = startControllerActivity(() => onReveal("controller"));
 
     return () => {
-      window.removeEventListener("keydown", onKey, true);
-      domEvents.forEach((evt) => window.removeEventListener(evt, onDom, true));
+      for (const t of targets) {
+        domEvents.forEach((evt) => t.removeEventListener(evt, onDom, true));
+        t.removeEventListener("keydown", onKey, true);
+      }
       stopController();
       window.__TRAILER_TV_ON_EXIT__?.();
       // The route is gone now, so this Back can no longer close the store.
