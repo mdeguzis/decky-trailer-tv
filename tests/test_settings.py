@@ -48,11 +48,17 @@ def test_load_lifts_a_legacy_short_custom_idle(tmp_path):
     assert load_settings(path)["customIdleSeconds"] == 300
 
 
-def test_show_player_controls_defaults_off_and_persists(tmp_path):
+def test_auto_hide_controls_defaults_on_and_persists(tmp_path):
     path = tmp_path / "settings.json"
-    assert load_settings(path)["showPlayerControls"] is False
-    save_settings(path, {"showPlayerControls": True})
-    assert load_settings(path)["showPlayerControls"] is True
+    assert load_settings(path)["autoHideControls"] is True
+    save_settings(path, {"autoHideControls": False})
+    assert load_settings(path)["autoHideControls"] is False
+
+
+def test_retired_show_player_controls_key_is_dropped(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text('{"showPlayerControls": true}')
+    assert "showPlayerControls" not in load_settings(path)
 
 
 def test_show_store_link_defaults_off_and_persists(tmp_path):

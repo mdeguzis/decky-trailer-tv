@@ -150,6 +150,9 @@ const TtButton = DialogButton as React.ComponentType<
 // screensaver doesn't immediately dismiss it.
 const INPUT_GRACE_MS = 700;
 
+// Auto-hide: the bar fades out after this long without input.
+const CONTROLS_HIDE_MS = 3500;
+
 export function TrailerPlayer() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [clips, setClips] = useState<TrailerClip[]>([]);
@@ -158,8 +161,13 @@ export function TrailerPlayer() {
   const [loading, setLoading] = useState(true);
   const [buildStatus, setBuildStatus] = useState<BuildStatus | null>(null);
   const clipCountRef = useRef(0);
-  // "Show player controls" swaps "any input exits" for Prev / Pause / Next.
-  const controlsRef = useRef(false);
+  // Control bar visibility (auto-hide, like Steam's video player).
+  const [barVisible, setBarVisible] = useState(false);
+  const barVisibleRef = useRef(false);
+  const hideTimerRef = useRef<number | undefined>(undefined);
+  const autoHideRef = useRef(true);
+  const revealRef = useRef<(source: string) => void>(() => {});
+  const exitRef = useRef<(source: string) => void>(() => {});
   const [paused, setPaused] = useState(false);
   const [focusedControl, setFocusedControl] = useState<ControlId | null>(null);
   // Wishlist state of the playing game: null = unknown, and a short notice.
@@ -178,45 +186,29 @@ export function TrailerPlayer() {
   const [backlightRatio, setBacklightRatio] = useState<number | null>(null);
   const [dimCount, setDimCount] = useState(0);
 
-  // Exit on ANY input, like a real idle/sleep screensaver -- regardless of how
-  // it was launched (idle trigger or the QAM "Test" button). Notifies the idle
-  // watcher on unmount so it re-arms from now.
+  // Input works like Steam's video player: the D-pad, A, a touch or the mouse
+  // fade the control bar in; B, X, Y, the menu buttons or Escape close the
+  // screensaver (exitWithLock). Steam's controller signal carries no button
+  // id, so it only reveals; the exits come from the bar's Focusable handlers.
   useEffect(() => {
     const armAt = Date.now() + INPUT_GRACE_MS;
-    let exited = false;
-
-    const exit = (source: string) => {
+    const onReveal = (source: string) => {
       // Ignore our own injected uinput nudge (the "input TT ignores").
-      if (exited || Date.now() < armAt || exitSuppressed()) return;
-      // Controls on: input drives them instead; B (onCancelButton) leaves.
-      if (controlsRef.current) return;
-      exited = true;
-      logEvent("INFO", "screensaver exited by input", { source, lockPending: hasPinRef.current });
-      // Lock via Steam's client-side PIN overlay (window.securitystore). The old
-      // backend loginctl/dbus path returns ok but never renders the lock screen
-      // in Game Mode. lockSteamScreen no-ops when no PIN is set.
-      const r = lockSteamScreen();
-      logEvent(r.ok ? "INFO" : "WARNING", "lock_screen result", { ...r, hadPin: hasPinRef.current });
-      Navigation.NavigateBack();
+      if (Date.now() < armAt || exitSuppressed()) return;
+      revealRef.current(source);
     };
-
-    const domEvents: (keyof WindowEventMap)[] = [
-      "keydown",
-      "mousedown",
-      "mousemove",
-      "wheel",
-      "touchstart",
-      "pointerdown",
-      "pointermove",
-    ];
-    const onDom = (e: Event) => exit(e.type);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") exitRef.current("keyboard Escape");
+      else onReveal("keydown");
+    };
+    const domEvents: (keyof WindowEventMap)[] = ["mousemove", "wheel", "touchstart", "pointerdown"];
+    const onDom = (e: Event) => onReveal(e.type);
     domEvents.forEach((evt) => window.addEventListener(evt, onDom, true));
-
-    // Controller buttons/sticks aren't DOM events and getGamepads() is dead in
-    // Game Mode, so use Steam's controller input signal to dismiss.
-    const stopController = startControllerActivity(() => exit("controller"));
+    window.addEventListener("keydown", onKey, true);
+    const stopController = startControllerActivity(() => onReveal("controller"));
 
     return () => {
+      window.removeEventListener("keydown", onKey, true);
       domEvents.forEach((evt) => window.removeEventListener(evt, onDom, true));
       stopController();
       window.__TRAILER_TV_ON_EXIT__?.();
@@ -451,8 +443,48 @@ export function TrailerPlayer() {
   }, [clips.length]);
 
   useEffect(() => {
-    controlsRef.current = !!settings?.showPlayerControls || !!settings?.showStoreLink;
-  }, [settings?.showPlayerControls, settings?.showStoreLink]);
+    autoHideRef.current = settings?.autoHideControls ?? true;
+    if (!autoHideRef.current) {
+      barVisibleRef.current = true;
+      setBarVisible(true);
+    }
+  }, [settings?.autoHideControls]);
+
+  // Show the bar and restart its hide timer.
+  revealRef.current = (source: string) => {
+    window.clearTimeout(hideTimerRef.current);
+    if (!barVisibleRef.current) {
+      barVisibleRef.current = true;
+      setBarVisible(true);
+      logEvent("DEBUG", "player controls shown", { source });
+    }
+    if (autoHideRef.current) {
+      hideTimerRef.current = window.setTimeout(() => {
+        barVisibleRef.current = false;
+        setBarVisible(false);
+      }, CONTROLS_HIDE_MS);
+    }
+  };
+
+  // Every way out of the screensaver: lock first when a PIN is set, then leave.
+  exitRef.current = (source: string) => {
+    logEvent("INFO", "screensaver exited by input", { source, lockPending: hasPinRef.current });
+    // Lock via Steam's client-side PIN overlay (window.securitystore). The old
+    // backend loginctl/dbus path returns ok but never renders the lock screen in
+    // Game Mode. lockSteamScreen no-ops when no PIN is set.
+    const r = lockSteamScreen();
+    logEvent(r.ok ? "INFO" : "WARNING", "lock_screen result", { ...r, hadPin: hasPinRef.current });
+    Navigation.NavigateBack();
+  };
+  useEffect(() => () => window.clearTimeout(hideTimerRef.current), []);
+
+  // A button pressed while the bar is hidden only reveals it, so A can never
+  // fire a hidden Store button by accident.
+  const act = (fn: () => void) => () => {
+    const wasVisible = barVisibleRef.current;
+    revealRef.current("button");
+    if (wasVisible) fn();
+  };
 
   useEffect(() => {
     const v = videoRef.current;
@@ -581,7 +613,7 @@ export function TrailerPlayer() {
     };
   }, [current, clips.length, settings]);
 
-  const showControls = !!settings?.showPlayerControls && clips.length > 0;
+  const showControls = clips.length > 0;
   const showStore = !!settings?.showStoreLink && !!current;
   const controlsPos = isControlsPosition(settings?.controlsPosition) ? settings!.controlsPosition : "bottom-right";
 
@@ -654,9 +686,7 @@ export function TrailerPlayer() {
   return (
     <div
       style={{ position: "fixed", inset: 0, background: "black", zIndex: 99999 }}
-      onClick={() => {
-        if (!controlsRef.current) Navigation.NavigateBack();
-      }}
+      onClick={() => revealRef.current("click")}
     >
       <video
         ref={videoRef}
@@ -749,12 +779,18 @@ export function TrailerPlayer() {
       {(showControls || showStore) && (
         <Focusable
           flow-children="horizontal"
-          onCancelButton={() => Navigation.NavigateBack()}
+          onCancelButton={() => exitRef.current("B")}
           onCancelActionDescription="Exit"
+          onSecondaryButton={() => exitRef.current("X")}
+          onOptionsButton={() => exitRef.current("Y")}
+          onMenuButton={() => exitRef.current("menu")}
+          onGamepadDirection={() => revealRef.current("dpad")}
           onClick={(e: React.MouseEvent) => e.stopPropagation()}
           style={{
             position: "absolute",
             ...barOffsets(controlsPos),
+            opacity: barVisible ? 1 : 0,
+            transition: "opacity 200ms ease",
             display: "flex",
             gap: 6,
             padding: 6,
@@ -767,9 +803,12 @@ export function TrailerPlayer() {
           {showStore && (
             <TtButton
               style={storeButton(focusedControl === "store")}
-              onFocus={() => setFocusedControl("store")}
+              onFocus={() => {
+                setFocusedControl("store");
+                revealRef.current("focus");
+              }}
               onBlur={() => setFocusedControl((f) => (f === "store" ? null : f))}
-              onClick={openStore}
+              onClick={act(openStore)}
             >
               <FaShoppingCart />
               Store
@@ -778,9 +817,12 @@ export function TrailerPlayer() {
           {showStore && (
             <TtButton
               style={wishlistButton(focusedControl === "wishlist")}
-              onFocus={() => setFocusedControl("wishlist")}
+              onFocus={() => {
+                setFocusedControl("wishlist");
+                revealRef.current("focus");
+              }}
               onBlur={() => setFocusedControl((f) => (f === "wishlist" ? null : f))}
-              onClick={() => void toggleWishlist()}
+              onClick={act(() => void toggleWishlist())}
             >
               {wishlisted ? <FaBookmark /> : <FaRegBookmark />}
             </TtButton>
@@ -793,9 +835,12 @@ export function TrailerPlayer() {
             <TtButton
               key={id}
               style={iconButton(focusedControl === id)}
-              onFocus={() => setFocusedControl(id)}
+              onFocus={() => {
+                setFocusedControl(id);
+                revealRef.current("focus");
+              }}
               onBlur={() => setFocusedControl((f) => (f === id ? null : f))}
-              onClick={onClick}
+              onClick={act(onClick)}
             >
               {label}
             </TtButton>

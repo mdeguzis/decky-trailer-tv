@@ -23,7 +23,9 @@ handles its own display. The plugin just keeps playing trailers until you press 
 
 1. Install via the releases page ZIP (latest) for the first time. After this, you can use the built-in updater
 2. The screensaver activates after your configured idle time
-3. Press any button or touch the screen to dismiss
+3. Press B (or X, Y or Escape) to close it. The D-pad, A or a touch brings up the player
+   controls (store, wishlist, previous, pause, next), which fade out again after a few
+   seconds; turn off "Auto-hide player controls" in the Quick Access panel to keep them up
 4. Use the Quick Access Menu (QAM) to change the trailer source, audio, and idle timeout
 
 ## Settings

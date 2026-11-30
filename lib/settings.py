@@ -17,7 +17,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "tags": [],              # Steam tag ids for the "tags" source (any match)
     "showPlaylistInfo": False,  # debug: source/tags/origin line under the trailer title
     "preloadPlaylists": True,   # load a small first batch of every source at startup
-    "showPlayerControls": False,  # Prev / Pause / Next on the player; input no longer exits
+    "autoHideControls": True,  # player bar fades in on D-pad/A and out after a few seconds
     "showStoreLink": False,  # store button on the player for the trailer playing
     "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
 }

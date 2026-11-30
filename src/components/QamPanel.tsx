@@ -164,10 +164,10 @@ export function QamPanel() {
       </PanelSectionRow>
       <PanelSectionRow>
         <ToggleField
-          label="Show player controls"
-          description="Prev, Pause and Next on the player. Buttons work the controls instead of closing it; B closes."
-          checked={settings.showPlayerControls}
-          onChange={(v) => void update({ showPlayerControls: v })}
+          label="Auto-hide player controls"
+          description="The player's buttons stay hidden until you press the D-pad, then fade out again. Off keeps them on screen. B closes the screensaver."
+          checked={settings.autoHideControls ?? true}
+          onChange={(v) => void update({ autoHideControls: v })}
         />
       </PanelSectionRow>
       <PanelSectionRow>
@@ -178,16 +178,14 @@ export function QamPanel() {
           onChange={(v) => void update({ showStoreLink: v })}
         />
       </PanelSectionRow>
-      {(settings.showPlayerControls || settings.showStoreLink) && (
-        <PanelSectionRow>
-          <DropdownItem
-            label="Controls position"
-            rgOptions={CONTROLS_POSITION_OPTIONS}
-            selectedOption={settings.controlsPosition ?? "bottom-right"}
-            onChange={(o) => void update({ controlsPosition: o.data as ControlsPosition })}
-          />
-        </PanelSectionRow>
-      )}
+      <PanelSectionRow>
+        <DropdownItem
+          label="Controls position"
+          rgOptions={CONTROLS_POSITION_OPTIONS}
+          selectedOption={settings.controlsPosition ?? "bottom-right"}
+          onChange={(o) => void update({ controlsPosition: o.data as ControlsPosition })}
+        />
+      </PanelSectionRow>
     </PanelSection>
   );
 }

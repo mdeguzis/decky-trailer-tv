@@ -29,8 +29,8 @@ export interface Settings {
   showPlaylistInfo: boolean;
   /** Load a small first batch of every source at startup so switching is instant. */
   preloadPlaylists: boolean;
-  /** Prev / Pause / Next on the player. While on, input drives them and B exits. */
-  showPlayerControls: boolean;
+  /** Player bar fades in on D-pad/A and hides after a few seconds; off keeps it visible. */
+  autoHideControls: boolean;
   /** Green store button on the player that opens the playing game's store page. */
   showStoreLink: boolean;
   /** Where the player's control bar sits. */
