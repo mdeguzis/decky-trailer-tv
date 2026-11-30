@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.4] - 2026-11-29
+
+### Added
+- Wishlist trailer source: plays trailers only for the games on your Steam
+  wishlist.
+- "Game title when idle" setting: the title can hide or fade like the player
+  controls, or stay visible (the default). Pressing the D-pad or A brings it
+  back with the controls.
+
+### Changed
+- Wishlist and For you now read your wishlist from your logged-in Steam store
+  data, so they also work when your wishlist is private. Steam's public wishlist
+  API is only used as a fallback.
+- The player options (controls when idle, title when idle, store link and
+  controls position) moved from the Quick Access panel to a Player section on
+  the Settings page. The Quick Access panel keeps a short note pointing there.
+
 ## [0.9.3] - 2026-11-29
 
 ### Changed
