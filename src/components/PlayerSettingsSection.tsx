@@ -1,0 +1,66 @@
+// Player display options, on the Settings page (moved out of the QAM so the
+// QAM stays short; it keeps a one-line hint pointing here).
+
+import { useEffect, useState } from "react";
+import { DropdownItem, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
+import { getSettings, setSettings } from "../lib/backend";
+import type { Settings } from "../lib/types";
+import {
+  CONTROLS_IDLE_OPTIONS,
+  CONTROLS_POSITION_OPTIONS,
+  type ControlsIdle,
+  type ControlsPosition,
+} from "../lib/playerLayout";
+
+export function PlayerSettingsSection() {
+  const [settings, setLocal] = useState<Settings | null>(null);
+
+  useEffect(() => {
+    void getSettings().then(setLocal);
+  }, []);
+
+  const update = async (partial: Partial<Settings>) => {
+    setLocal(await setSettings(partial));
+    window.__TRAILER_TV_RELOAD__?.();
+  };
+
+  if (!settings) return null;
+  return (
+    <PanelSection title="Player">
+      <PanelSectionRow>
+        <DropdownItem
+          label="Player controls when idle"
+          description="The D-pad or A brings the player's buttons up; after a few seconds they hide, fade, or stay. B closes the screensaver."
+          rgOptions={CONTROLS_IDLE_OPTIONS}
+          selectedOption={settings.controlsIdle ?? "hide"}
+          onChange={(o) => void update({ controlsIdle: o.data as ControlsIdle })}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <DropdownItem
+          label="Game title when idle"
+          description="Comes back with the controls when you press the D-pad or A."
+          rgOptions={CONTROLS_IDLE_OPTIONS}
+          selectedOption={settings.titleIdle ?? "show"}
+          onChange={(o) => void update({ titleIdle: o.data as ControlsIdle })}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Show store link"
+          description="Store and wishlist buttons on the player for the game playing. The bookmark adds or removes it from your wishlist."
+          checked={settings.showStoreLink}
+          onChange={(v) => void update({ showStoreLink: v })}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <DropdownItem
+          label="Controls position"
+          rgOptions={CONTROLS_POSITION_OPTIONS}
+          selectedOption={settings.controlsPosition ?? "bottom-right"}
+          onChange={(o) => void update({ controlsPosition: o.data as ControlsPosition })}
+        />
+      </PanelSectionRow>
+    </PanelSection>
+  );
+}

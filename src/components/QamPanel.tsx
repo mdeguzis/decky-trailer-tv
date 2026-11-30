@@ -13,12 +13,6 @@ import { isGameRunning } from "../lib/steamPower";
 import type { Settings, TrailerSource } from "../lib/types";
 import { setPendingSettingsTab } from "../lib/settingsNav";
 import { SteamScreensaverNotice } from "./SteamScreensaverNotice";
-import {
-  CONTROLS_IDLE_OPTIONS,
-  CONTROLS_POSITION_OPTIONS,
-  type ControlsIdle,
-  type ControlsPosition,
-} from "../lib/playerLayout";
 import { showTagPicker } from "./TagPickerModal";
 import { RestartNeededRow } from "./RestartNeededRow";
 import { SOURCE_OPTIONS } from "../lib/sources";
@@ -174,38 +168,9 @@ export function QamPanel() {
         </ButtonItem>
       </PanelSectionRow>
       <PanelSectionRow>
-        <DropdownItem
-          label="Player controls when idle"
-          description="The D-pad or A brings the player's buttons up; after a few seconds they hide, fade, or stay. B closes the screensaver."
-          rgOptions={CONTROLS_IDLE_OPTIONS}
-          selectedOption={settings.controlsIdle ?? "hide"}
-          onChange={(o) => void update({ controlsIdle: o.data as ControlsIdle })}
-        />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <DropdownItem
-          label="Game title when idle"
-          description="Comes back with the controls when you press the D-pad or A."
-          rgOptions={CONTROLS_IDLE_OPTIONS}
-          selectedOption={settings.titleIdle ?? "show"}
-          onChange={(o) => void update({ titleIdle: o.data as ControlsIdle })}
-        />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField
-          label="Show store link"
-          description="Store and wishlist buttons on the player for the game playing. The bookmark adds or removes it from your wishlist."
-          checked={settings.showStoreLink}
-          onChange={(v) => void update({ showStoreLink: v })}
-        />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <DropdownItem
-          label="Controls position"
-          rgOptions={CONTROLS_POSITION_OPTIONS}
-          selectedOption={settings.controlsPosition ?? "bottom-right"}
-          onChange={(o) => void update({ controlsPosition: o.data as ControlsPosition })}
-        />
+        <div style={{ fontSize: 12, opacity: 0.75 }}>
+          Player controls, title, store link and controls position are under Settings.
+        </div>
       </PanelSectionRow>
     </PanelSection>
   );

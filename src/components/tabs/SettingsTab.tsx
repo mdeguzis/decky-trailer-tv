@@ -29,6 +29,7 @@ import { triggerReload } from "../../lib/updateReload";
 import { updateView } from "../../lib/updateUi";
 import { showReleaseNotesModal } from "../ReleaseNotesModal";
 import { DebugSection } from "../DebugSection";
+import { PlayerSettingsSection } from "../PlayerSettingsSection";
 import { RestartNeededRow } from "../RestartNeededRow";
 import { SteamScreensaverNotice } from "../SteamScreensaverNotice";
 
@@ -265,6 +266,9 @@ export function SettingsTab() {
             </DialogButton>
           </Focusable>
         )}
+      </div>
+      <div style={sectionStyle}>
+        <PlayerSettingsSection />
       </div>
       <div style={sectionStyle}>
         <DebugSection />
