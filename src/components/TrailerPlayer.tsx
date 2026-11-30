@@ -52,6 +52,21 @@ const SPINNER_CSS = "@keyframes ttv-spin { to { transform: rotate(360deg); } }";
 
 const UINPUT_NUDGE_MS = 5000;
 
+// A black outline around white text so titles stay readable on white or bright
+// trailer frames. CSS has no dependable outline for HTML text in Steam's CEF,
+// so it is drawn as a ring of hard shadows (8 directions), plus the old soft
+// drop shadow behind it.
+function outline(px: number): string {
+  const d = [-px, 0, px];
+  const ring = d
+    .flatMap((x) => d.map((y) => [x, y]))
+    .filter(([x, y]) => x !== 0 || y !== 0)
+    .map(([x, y]) => `${x}px ${y}px 0 #000`);
+  return [...ring, "0 2px 10px rgba(0,0,0,0.95)"].join(", ");
+}
+const TITLE_OUTLINE = outline(2);
+const INFO_OUTLINE = outline(1);
+
 /** Advance a playlist cursor, wrapping at the end. Empty playlist -> 0. */
 function nextIndex(current: number, length: number): number {
   if (length <= 0) return 0;
@@ -768,7 +783,7 @@ export function TrailerPlayer() {
             left: 40,
             bottom: 40,
             color: "white",
-            textShadow: "0 2px 10px rgba(0,0,0,0.95)",
+            textShadow: TITLE_OUTLINE,
             fontSize: 30,
             fontWeight: 700,
             maxWidth: titleMaxWidth(controlsPos, showControls || showStore),
@@ -794,7 +809,14 @@ export function TrailerPlayer() {
             playlistInfoLines(playlistInfo, current, index, clips.length).map((line, i) => (
               <div
                 key={i}
-                style={{ fontSize: 15, fontWeight: 400, fontFamily: "monospace", color: "#cdd9e5", marginTop: i ? 0 : 6 }}
+                style={{
+                  fontSize: 15,
+                  fontWeight: 400,
+                  fontFamily: "monospace",
+                  color: "#cdd9e5",
+                  marginTop: i ? 0 : 6,
+                  textShadow: INFO_OUTLINE,
+                }}
               >
                 {line}
               </div>
