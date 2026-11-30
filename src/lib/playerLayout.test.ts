@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  TITLE_MAX_CHARS,
   barOffsets,
   debugOverlayTop,
   isControlsPosition,
   noteOffsets,
-  titleMaxChars,
+  titleMaxWidth,
   truncateTitle,
 } from "./playerLayout";
 
@@ -26,9 +27,15 @@ describe("truncateTitle", () => {
 });
 
 describe("layout", () => {
-  it("only shortens the title when the bar shares its bottom row", () => {
-    expect(titleMaxChars("bottom-right", true)).toBeLessThan(titleMaxChars("top-right", true));
-    expect(titleMaxChars("bottom-right", false)).toBe(titleMaxChars("top-left", true));
+  it("only narrows the title when the bar shares its bottom row", () => {
+    expect(titleMaxWidth("bottom-right", true)).toBe("calc(100% - 340px)");
+    expect(titleMaxWidth("top-right", true)).toBe("calc(100% - 80px)");
+    expect(titleMaxWidth("bottom-right", false)).toBe("calc(100% - 80px)");
+  });
+
+  it("keeps the longest real title seen on the Deck whole (it wraps instead)", () => {
+    const t = "Tiny Tina's Assault on Dragon Keep: A Wonderlands One-shot Adventure"; // 68 chars
+    expect(truncateTitle(t, TITLE_MAX_CHARS)).toBe(t);
   });
 
   it("places the bar and keeps the note next to it", () => {

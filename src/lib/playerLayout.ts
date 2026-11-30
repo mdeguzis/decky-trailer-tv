@@ -50,12 +50,16 @@ export function debugOverlayTop(pos: ControlsPosition, barVisible: boolean): num
 }
 
 /**
- * Longest title (in characters) before it is cut. The title runs along the
- * bottom-left, so it only shares its row with the bar at bottom-right.
+ * Width the title may use. Long titles wrap onto a second line at a word
+ * break; only the bottom-right bar shares the title's row, so only then does
+ * the title stop short of it (with a little room to spare, per feedback).
  */
-export function titleMaxChars(pos: ControlsPosition, barVisible: boolean): number {
-  return barVisible && pos === "bottom-right" ? 34 : 56;
+export function titleMaxWidth(pos: ControlsPosition, barVisible: boolean): string {
+  return barVisible && pos === "bottom-right" ? "calc(100% - 340px)" : "calc(100% - 80px)";
 }
+
+/** Titles wrap to two lines; anything still longer than this is cut. */
+export const TITLE_MAX_CHARS = 90;
 
 /** Cut to `max` characters including a "..." suffix, never mid-space. */
 export function truncateTitle(name: string, max: number): string {

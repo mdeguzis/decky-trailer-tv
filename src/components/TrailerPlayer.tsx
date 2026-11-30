@@ -8,7 +8,8 @@ import {
   debugOverlayTop,
   isControlsPosition,
   noteOffsets,
-  titleMaxChars,
+  TITLE_MAX_CHARS,
+  titleMaxWidth,
   truncateTitle,
 } from "../lib/playerLayout";
 import { openStorePage } from "../lib/steamStore";
@@ -687,12 +688,23 @@ export function TrailerPlayer() {
             textShadow: "0 2px 10px rgba(0,0,0,0.95)",
             fontSize: 30,
             fontWeight: 700,
-            maxWidth: showControls || showStore ? (controlsPos === "bottom-right" ? "calc(100% - 420px)" : "calc(100% - 80px)") : "calc(100% - 80px)",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
+            maxWidth: titleMaxWidth(controlsPos, showControls || showStore),
           }}
         >
-          {truncateTitle(current.name, titleMaxChars(controlsPos, showControls || showStore))}
+          <div
+            style={{
+              lineHeight: 1.15,
+              // Wrap long titles at a word break; at most two lines.
+              whiteSpace: "normal",
+              overflowWrap: "break-word",
+              display: "-webkit-box",
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+            }}
+          >
+            {truncateTitle(current.name, TITLE_MAX_CHARS)}
+          </div>
           {settings?.showPlaylistInfo &&
             playlistInfoLines(playlistInfo, current, index, clips.length).map((line, i) => (
               <div
