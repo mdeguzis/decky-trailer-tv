@@ -505,7 +505,16 @@ export function TrailerPlayer() {
     });
     void recordPlayedClip(current.appid, current.name);
 
+    // Set when this clip is replaced (Next/Prev, auto-advance). Errors from a
+    // replaced clip are not failures: pressing Next quickly made play() reject
+    // with "AbortError: ... interrupted by a new load request", three of those
+    // hit the failure limit and closed the screensaver (Deck, 2026-11-29).
+    let superseded = false;
     const onError = (reason: string) => {
+      if (superseded || /^AbortError/.test(reason)) {
+        logEvent("DEBUG", "clip load interrupted (not a failure)", { appid: current.appid, reason, superseded });
+        return;
+      }
       failuresRef.current += 1;
       logEvent("WARNING", "clip failed", {
         appid: current.appid,
@@ -565,6 +574,7 @@ export function TrailerPlayer() {
     video.addEventListener("ended", onEnded);
 
     return () => {
+      superseded = true;
       video.removeEventListener("playing", onPlaying);
       video.removeEventListener("ended", onEnded);
       hls?.destroy();
