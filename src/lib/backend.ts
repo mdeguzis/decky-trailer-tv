@@ -22,6 +22,26 @@ export interface PlaylistInfo {
   from_cache: boolean;
   foryou: { wishlist?: number; backlog?: number };
   backlog_sent: number;
+  /** Games looked at so far in this build (candidates are games, not trailers). */
+  checked?: number;
+  cache?: {
+    list_from_cache: boolean;
+    list_age_s: number | null;
+    list_ttl_s: number;
+    tags_cached: number;
+    preloaded_sources: number;
+  };
+  /** One row per source, most played first. */
+  preload?: PreloadRow[];
+}
+
+export interface PreloadRow {
+  source: string;
+  uses: number;
+  state: "not started" | "queued" | "loading" | "ready" | "failed" | "skipped" | "waiting" | "playing" | "off";
+  clips?: number;
+  candidates?: number;
+  reason?: string;
 }
 export const getPlaylistInfo = callable<[], PlaylistInfo>("get_playlist_info");
 export const setSettings = callable<[partial: Partial<Settings>], Settings>("set_settings");

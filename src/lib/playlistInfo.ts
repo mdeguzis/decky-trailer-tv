@@ -1,7 +1,7 @@
 // The debug line under the trailer title: what the playlist was built from and
 // why this game is in it, so a bad Tags / For you build is obvious at a glance.
 
-import type { PlaylistInfo } from "./backend";
+import type { PlaylistInfo, PreloadRow } from "./backend";
 import type { TrailerClip } from "./types";
 import { SOURCE_OPTIONS } from "./sources";
 
@@ -16,7 +16,15 @@ export function originLabel(origin: string | undefined, info: PlaylistInfo | nul
   return tag ? tag.name : `tag ${m[1]}`;
 }
 
-/** Two short lines: playlist summary, then this clip's origin + position. */
+/** "2h 5m", "45m", "30s". */
+export function formatAge(sec: number): string {
+  if (sec < 60) return `${Math.round(sec)}s`;
+  const m = Math.floor(sec / 60);
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+/** Summary, position + origin, then cache state. */
 export function playlistInfoLines(
   info: PlaylistInfo | null,
   clip: TrailerClip | undefined,
@@ -34,13 +42,46 @@ export function playlistInfoLines(
     const b = info.foryou.backlog ?? 0;
     summary += ` (wishlist ${w}, backlog ${b}${info.backlog_sent === 0 ? ", no backlog sent" : ""})`;
   }
-  summary += ` | ${info.count}/${info.candidates} loaded`;
-  if (info.building) summary += ", still loading";
-  if (info.from_cache) summary += ", cached list";
+  // Candidates are games; some have no trailer or are filtered out, so the
+  // trailer count stops short of the game count even when the build is done.
+  summary += `: ${info.count} trailers from ${info.candidates} games`;
+  if (info.building) summary += `, checking ${info.checked ?? info.count}/${info.candidates}...`;
 
   const from = originLabel(clip?.origin, info);
   const position = `trailer ${total ? index + 1 : 0} of ${total}`;
-  return [summary, from ? `${position} | from ${from}` : position];
+  const c = info.cache;
+  const cache = !c
+    ? null
+    : (c.list_from_cache && c.list_age_s != null
+        ? `cache: game list ${formatAge(c.list_age_s)} old (refreshes after ${formatAge(c.list_ttl_s)})`
+        : "cache: game list fetched fresh") +
+      ` | ${c.preloaded_sources} playlists preloaded | ${c.tags_cached} tags cached`;
+  return [summary, from ? `${position} | from ${from}` : position, ...(cache ? [cache] : [])];
+}
+
+/** One line per playlist for the right-hand preload column. */
+export function preloadLines(rows: PreloadRow[] | undefined): string[] {
+  if (!rows?.length) return ["preload: nothing yet"];
+  return rows.map((r) => {
+    const name = sourceLabel(r.source);
+    const plays = r.uses ? ` (${r.uses} plays)` : "";
+    switch (r.state) {
+      case "ready":
+        return `${name}: ready, ${r.clips ?? 0} trailers from ${r.candidates ?? 0} games${plays}`;
+      case "loading":
+        return `${name}: loading...${plays}`;
+      case "playing":
+        return `${name}: playing now${plays}`;
+      case "failed":
+        return `${name}: failed (${r.reason ?? "unknown"})${plays}`;
+      case "skipped":
+      case "waiting":
+      case "off":
+        return `${name}: ${r.state}${r.reason ? ` (${r.reason})` : ""}${plays}`;
+      default:
+        return `${name}: ${r.state}${plays}`;
+    }
+  });
 }
 
 /** What the player shows while it has nothing to play yet. */

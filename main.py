@@ -32,6 +32,7 @@ from lib.plugin_updater import (
     start_apply_update as _updater_start,
 )
 from lib.settings import load_settings, save_settings
+from lib.preload_order import order_by_usage
 from lib.sources import POPULAR_TAGS_URL, parse_popular_tags
 from lib.steam_config import (
     read_dim_seconds, write_dim_seconds, read_lock_screen_settings, read_steamid64,
@@ -107,6 +108,17 @@ class Plugin:
         self._playlist_built_at: float = 0.0
         self._playlist_building: bool = False
         self._playlist_candidates: int = 0
+        # Games looked at so far in the current build (candidates are games,
+        # not trailers: some have none or are filtered out).
+        self._playlist_checked: int = 0
+        # Age of the cached game list the last cache hit came from, seconds.
+        self._last_cache_age: float | None = None
+        # source -> {"state", "clips", "candidates", "reason", "at"} for the
+        # debug panel's preload column.
+        self._preload_status: dict[str, dict[str, Any]] = {}
+        # Trailers played per source, persisted; the preload goes most-used first.
+        self._usage_path = runtime / "source_usage.json"
+        self._usage: dict[str, int] = self._load_usage()
         # appid -> why it is in the playlist ("tag:1667", "wishlist", "backlog"),
         # for the debug overlay. Empty when the appid list came from disk cache.
         self._origins: dict[int, str] = {}
@@ -148,6 +160,7 @@ class Plugin:
                 decky.logger.debug("_load_appid_cache: expired | source=%s age=%.0fs", source, age)
                 return None
             appids = data.get("appids", [])
+            self._last_cache_age = age
             # Older cache files have no origins; JSON keys are strings.
             self._cached_origins = {int(k): v for k, v in (data.get("origins") or {}).items()}
             decky.logger.info("_load_appid_cache: hit | source=%s age=%.0fs count=%d", source, age, len(appids))
@@ -260,6 +273,26 @@ class Plugin:
         asyncio.create_task(self._fill_playlist_bg(source, settings, full_rebuild=full_rebuild))
         return self._playlist
 
+    def _load_usage(self) -> dict[str, int]:
+        try:
+            data = json.loads(self._usage_path.read_text())
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError) as exc:
+            decky.logger.warning("source usage: unreadable, starting over | err=%s", exc)
+            return {}
+        return {str(k): int(v) for k, v in data.items() if isinstance(v, int) and v >= 0} if isinstance(data, dict) else {}
+
+    def _bump_usage(self, mode: str) -> None:
+        self._usage[mode] = self._usage.get(mode, 0) + 1
+        try:
+            self._usage_path.write_text(json.dumps(self._usage, sort_keys=True))
+        except OSError as exc:
+            decky.logger.warning("source usage: write failed | err=%s", exc)
+
+    def _set_preload_status(self, mode: str, state: str, **extra: Any) -> None:
+        self._preload_status[mode] = {"state": state, "at": time.time(), **extra}
+
     async def _preload_sources(self, modes: tuple[str, ...] | list[str]) -> None:
         """Soft preload: one small batch per source, one source at a time.
 
@@ -273,7 +306,11 @@ class Plugin:
             return
         self._preloading = True
         loop = asyncio.get_running_loop()
-        modes = list(modes)
+        modes = order_by_usage(modes, self._usage)
+        decky.logger.info("preload: order | modes=%s usage=%s", modes, self._usage)
+        for m in modes:
+            if self._preload_status.get(m, {}).get("state") != "ready":
+                self._set_preload_status(m, "queued")
         try:
             waited = 0.0
             while self._playlist_building and waited < PRELOAD_WAIT_FOR_BUILD_SECONDS:
@@ -286,16 +323,25 @@ class Plugin:
                 settings = load_settings(self._settings_path)
                 if not settings.get("preloadPlaylists", True):
                     decky.logger.info("preload: disabled in settings, stopping")
+                    for m in [mode, *modes]:
+                        self._set_preload_status(m, "off", reason="preload disabled in settings")
                     return
                 key = source_key({**settings, "source": mode})
-                if key == self._playlist_source or key in self._preloaded:
+                if key == self._playlist_source:
+                    self._set_preload_status(mode, "playing", reason="current playlist")
+                    continue
+                if key in self._preloaded:
                     continue
                 if mode == "tags" and not settings.get("tags"):
+                    self._set_preload_status(mode, "skipped", reason="no tags picked")
                     continue
                 if mode == "foryou" and not self._backlog:
+                    self._set_preload_status(mode, "waiting", reason="library not sent yet")
                     continue
                 if mode == "wishlist" and self._wishlist is None:
+                    self._set_preload_status(mode, "waiting", reason="wishlist not sent yet")
                     continue  # preloaded once the frontend sends it (set_wishlist)
+                self._set_preload_status(mode, "loading")
                 try:
                     appids, origins, counts, _ = await self._get_candidates(key, {**settings, "source": mode})
                     clips = await loop.run_in_executor(
@@ -305,10 +351,12 @@ class Plugin:
                         if origins.get(clip["appid"]):
                             clip["origin"] = origins[clip["appid"]]
                     self._preloaded[key] = {"clips": clips, "foryou": counts}
+                    self._set_preload_status(mode, "ready", clips=len(clips), candidates=len(appids))
                     decky.logger.info(
                         "preload: ready | source=%s candidates=%d clips=%d", key, len(appids), len(clips),
                     )
                 except Exception as exc:  # noqa: BLE001 - one source failing must not stop the rest
+                    self._set_preload_status(mode, "failed", reason=str(exc)[:120])
                     decky.logger.warning("preload: failed | source=%s err=%s", key, exc)
                 await asyncio.sleep(PRELOAD_GAP_SECONDS)
         finally:
@@ -330,6 +378,18 @@ class Plugin:
             "tags": [{"tagid": t, "name": names.get(t, str(t))} for t in tag_ids],
             "count": len(self._playlist),
             "candidates": self._playlist_candidates,
+            "checked": self._playlist_checked,
+            "cache": {
+                "list_from_cache": self._candidates_from_cache,
+                "list_age_s": round(self._last_cache_age) if self._candidates_from_cache and self._last_cache_age is not None else None,
+                "list_ttl_s": APPID_CACHE_TTL_SECONDS,
+                "tags_cached": len(self._tags_cache),
+                "preloaded_sources": len(self._preloaded),
+            },
+            "preload": [
+                {"source": m, "uses": self._usage.get(m, 0), **self._preload_status.get(m, {"state": "not started"})}
+                for m in order_by_usage(PRELOAD_SOURCES, self._usage)
+            ],
             "building": self._playlist_building,
             "built_at": self._playlist_built_at,
             "from_cache": self._candidates_from_cache,
@@ -470,6 +530,7 @@ class Plugin:
         """
         self._playlist_building = True
         self._playlist_candidates = 0
+        self._playlist_checked = 0
         loop = asyncio.get_running_loop()
         try:
             appids, origins, counts, from_cache = await self._get_candidates(source, settings)
@@ -488,6 +549,8 @@ class Plugin:
                 )
 
             self._playlist_candidates = len(self._playlist) + len(appids)
+            # Games already in the playlist (a preload seed or additive refresh) count as checked.
+            self._playlist_checked = len(self._playlist)
             decky.logger.info("playlist_bg: got %d candidates | source=%s full=%s", len(appids), source, full_rebuild)
             # One GetItems call per GETITEMS_BATCH apps (it falls back to
             # appdetails per app if GetItems fails). Clips are appended after
@@ -500,6 +563,7 @@ class Plugin:
                     if origin:
                         clip["origin"] = origin
                 self._playlist.extend(clips)
+                self._playlist_checked += len(batch)
                 decky.logger.info(
                     "playlist_bg: batch done | batch=%d/%d clips=%d total=%d",
                     i // GETITEMS_BATCH + 1, -(-len(appids) // GETITEMS_BATCH), len(clips), len(self._playlist),
@@ -522,6 +586,7 @@ class Plugin:
         self._played_history = [e for e in self._played_history if e["appid"] != appid]
         self._played_history.insert(0, {"appid": appid, "name": name})
         self._played_history = self._played_history[:100]
+        self._bump_usage(str(load_settings(self._settings_path).get("source", "popular")))
         decky.logger.debug("record_played_clip | appid=%d name=%s total=%d", appid, name, len(self._played_history))
 
     async def get_played_history(self) -> list[dict[str, Any]]:

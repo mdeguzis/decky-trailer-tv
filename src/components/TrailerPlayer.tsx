@@ -37,7 +37,7 @@ import {
 } from "../lib/steamPower";
 import type { Settings, TrailerClip } from "../lib/types";
 import { getBuildStatus, getPlaylistInfo, type BuildStatus, type PlaylistInfo } from "../lib/backend";
-import { playlistInfoLines, waitingText } from "../lib/playlistInfo";
+import { playlistInfoLines, preloadLines, waitingText } from "../lib/playlistInfo";
 
 // While there is nothing to play, check for new clips every second so a fresh
 // build (For you, a new tag pick) starts within ~1s of its first batch instead
@@ -371,16 +371,29 @@ export function TrailerPlayer() {
     };
   }, [settings, strategy]);
 
-  // Debug info line: refresh every 10s so "still loading" and the counts move.
+  // Debug info: every 2s while the playlist or a preload is building so the
+  // counts visibly move, every 10s once everything is settled.
   useEffect(() => {
     if (!settings?.showPlaylistInfo) return;
+    let cancelled = false;
+    let timer: number | undefined;
     const load = () =>
-      void getPlaylistInfo()
-        .then(setPlaylistInfo)
-        .catch((e) => logEvent("WARNING", "get_playlist_info failed", { error: String(e) }));
-    load();
-    const t = window.setInterval(load, 10000);
-    return () => window.clearInterval(t);
+      getPlaylistInfo()
+        .then((info) => {
+          if (cancelled) return;
+          setPlaylistInfo(info);
+          const busy = info.building || (info.preload ?? []).some((r) => r.state === "loading" || r.state === "queued");
+          timer = window.setTimeout(load, busy ? 2000 : 10000);
+        })
+        .catch((e) => {
+          logEvent("WARNING", "get_playlist_info failed", { error: String(e) });
+          if (!cancelled) timer = window.setTimeout(load, 10000);
+        });
+    void load();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [settings?.showPlaylistInfo]);
 
   // Load playlist + settings on mount; the backend may return a partial list while
@@ -780,6 +793,32 @@ export function TrailerPlayer() {
                 {line}
               </div>
             ))}
+        </div>
+      )}
+      {settings?.showPlaylistInfo && (
+        // Preload state per playlist, most played first (debug).
+        <div
+          style={{
+            position: "absolute",
+            right: 16,
+            top: "50%",
+            transform: "translateY(-50%)",
+            maxWidth: 420,
+            padding: "8px 12px",
+            background: "rgba(0,0,0,0.6)",
+            borderRadius: 6,
+            color: "#cdd9e5",
+            fontFamily: "monospace",
+            fontSize: 13,
+            lineHeight: 1.5,
+            textShadow: "0 1px 4px rgba(0,0,0,0.9)",
+            pointerEvents: "none",
+          }}
+        >
+          <div style={{ color: "#67c1f5", marginBottom: 2 }}>preloads (most played first)</div>
+          {preloadLines(playlistInfo?.preload).map((line, i) => (
+            <div key={i}>{line}</div>
+          ))}
         </div>
       )}
       {wishlistNote && (

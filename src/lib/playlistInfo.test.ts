@@ -20,21 +20,21 @@ const clip = (origin?: string) => ({ appid: 1, name: "G", hls_url: "u", thumbnai
 describe("playlistInfoLines", () => {
   it("names the tags and which tag found this game", () => {
     expect(playlistInfoLines(info(), clip("tag:699"), 4, 78)).toEqual([
-      "Tags: Horror, Racing | 78/99 loaded",
+      "Tags: Horror, Racing: 78 trailers from 99 games",
       "trailer 5 of 78 | from Racing",
     ]);
   });
 
   it("flags an empty tag pick, a running build and a cached list", () => {
-    const lines = playlistInfoLines(info({ tags: [], building: true, from_cache: true }), clip(), 0, 3);
-    expect(lines[0]).toBe("Tags: no tags picked | 78/99 loaded, still loading, cached list");
+    const lines = playlistInfoLines(info({ tags: [], building: true, checked: 40 }), clip(), 0, 3);
+    expect(lines[0]).toBe("Tags: no tags picked: 78 trailers from 99 games, checking 40/99...");
     expect(lines[1]).toBe("trailer 1 of 3");
   });
 
   it("shows For you counts and warns when no backlog arrived", () => {
     const fy = info({ source: "foryou", tags: [], foryou: { wishlist: 12, backlog: 0 }, backlog_sent: 0 });
     expect(playlistInfoLines(fy, clip("wishlist"), 0, 12)).toEqual([
-      "For you (wishlist 12, backlog 0, no backlog sent) | 78/99 loaded",
+      "For you (wishlist 12, backlog 0, no backlog sent): 78 trailers from 99 games",
       "trailer 1 of 12 | from wishlist",
     ]);
   });
@@ -76,9 +76,48 @@ describe("waitingText", () => {
 describe("wishlist source labels", () => {
   it("names the wishlist and its size", () => {
     const wl = info({ source: "wishlist", tags: [], foryou: { wishlist: 1078, backlog: 0 } });
-    expect(playlistInfoLines(wl, clip("wishlist"), 0, 78)[0]).toBe("Wishlist (1078 games) | 78/99 loaded");
+    expect(playlistInfoLines(wl, clip("wishlist"), 0, 78)[0]).toBe("Wishlist (1078 games): 78 trailers from 99 games");
     expect(waitingText("wishlist", false, { building: true, count: 0, total: 0 })).toEqual({
       spinner: true, title: "Building your wishlist playlist...", detail: "Reading your wishlist",
     });
+  });
+});
+
+import { formatAge, preloadLines } from "./playlistInfo";
+
+describe("cache line", () => {
+  it("shows the cached list age or a fresh fetch", () => {
+    const cached = info({ cache: { list_from_cache: true, list_age_s: 7500, list_ttl_s: 21600, tags_cached: 429, preloaded_sources: 4 } });
+    expect(playlistInfoLines(cached, clip(), 0, 1)[2]).toBe(
+      "cache: game list 2h 5m old (refreshes after 6h 0m) | 4 playlists preloaded | 429 tags cached",
+    );
+    const fresh = info({ cache: { list_from_cache: false, list_age_s: null, list_ttl_s: 21600, tags_cached: 0, preloaded_sources: 0 } });
+    expect(playlistInfoLines(fresh, clip(), 0, 1)[2]).toMatch(/^cache: game list fetched fresh/);
+  });
+
+  it("formats ages", () => {
+    expect(formatAge(30)).toBe("30s");
+    expect(formatAge(2700)).toBe("45m");
+  });
+});
+
+describe("preloadLines", () => {
+  it("describes every state, most played first as given", () => {
+    expect(
+      preloadLines([
+        { source: "wishlist", uses: 12, state: "ready", clips: 33, candidates: 1077 },
+        { source: "foryou", uses: 0, state: "playing" },
+        { source: "tags", uses: 0, state: "skipped", reason: "no tags picked" },
+        { source: "latest", uses: 0, state: "failed", reason: "HTTP 503" },
+        { source: "random", uses: 2, state: "loading" },
+      ]),
+    ).toEqual([
+      "Wishlist: ready, 33 trailers from 1077 games (12 plays)",
+      "For you: playing now",
+      "Tags: skipped (no tags picked)",
+      "Latest: failed (HTTP 503)",
+      "Random: loading... (2 plays)",
+    ]);
+    expect(preloadLines(undefined)).toEqual(["preload: nothing yet"]);
   });
 });

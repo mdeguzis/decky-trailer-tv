@@ -85,3 +85,49 @@ def test_backlog_arriving_mid_preload_is_queued(tmp_path, monkeypatch):
 
     asyncio.run(go())
     assert asked == ["latest", "foryou"]
+
+
+def test_played_clips_count_per_source_and_persist(tmp_path, monkeypatch):
+    main, plugin, _ = _plugin(tmp_path, monkeypatch, {"source": "wishlist"})
+    asyncio.run(plugin.record_played_clip(1, "a"))
+    asyncio.run(plugin.record_played_clip(2, "b"))
+    assert plugin._usage == {"wishlist": 2}
+    # A fresh backend reads the counts back.
+    assert main.Plugin()._usage == {"wishlist": 2}
+
+
+def test_preload_runs_most_used_first_and_reports_each_state(tmp_path, monkeypatch):
+    main, plugin, asked = _plugin(tmp_path, monkeypatch, {"source": "popular", "tags": []})
+    plugin._usage = {"trending": 9, "random": 4}
+    plugin._playlist_source = "popular"
+    asyncio.run(plugin._preload_sources(main.PRELOAD_SOURCES))
+    assert asked[:2] == ["trending", "random"]
+    st = plugin._preload_status
+    assert st["trending"]["state"] == "ready" and st["trending"]["clips"] == 3
+    assert st["popular"]["state"] == "playing"
+    assert st["tags"] == {**st["tags"], "state": "skipped", "reason": "no tags picked"}
+    assert st["foryou"]["state"] == "waiting" and st["wishlist"]["state"] == "waiting"
+
+
+def test_preload_failure_is_reported(tmp_path, monkeypatch):
+    main, plugin, _ = _plugin(tmp_path, monkeypatch, {"source": "popular"})
+
+    async def boom(source, s):
+        raise RuntimeError("HTTP 503")
+
+    monkeypatch.setattr(plugin, "_get_candidates", boom)
+    asyncio.run(plugin._preload_sources(("latest",)))
+    assert plugin._preload_status["latest"]["state"] == "failed"
+    assert "503" in plugin._preload_status["latest"]["reason"]
+
+
+def test_playlist_info_reports_progress_cache_and_preloads(tmp_path, monkeypatch):
+    main, plugin, _ = _plugin(tmp_path, monkeypatch, {"source": "popular"})
+    plugin._usage = {"wishlist": 5}
+    plugin._playlist_checked, plugin._playlist_candidates = 300, 1077
+    plugin._candidates_from_cache, plugin._last_cache_age = True, 7200.4
+    info = asyncio.run(plugin.get_playlist_info())
+    assert info["checked"] == 300 and info["candidates"] == 1077
+    assert info["cache"]["list_age_s"] == 7200 and info["cache"]["list_from_cache"] is True
+    assert info["preload"][0]["source"] == "wishlist" and info["preload"][0]["uses"] == 5
+    assert {p["source"] for p in info["preload"]} == set(main.PRELOAD_SOURCES)
