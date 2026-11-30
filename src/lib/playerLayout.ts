@@ -11,6 +11,9 @@ export const CONTROLS_POSITION_OPTIONS: { data: ControlsPosition; label: string 
 
 const EDGE = 40;
 const BAR_HEIGHT = 48; // 32px buttons + 2 x 6px padding + border, rounded up
+// Steam's own top bar (search, notifications, clock) can draw over the top of
+// the player; on the Deck it covered half the bar at top: 24 (2026-11-29).
+const TOP = 56;
 
 export function isControlsPosition(v: unknown): v is ControlsPosition {
   return v === "bottom-right" || v === "top-left" || v === "top-right";
@@ -20,9 +23,9 @@ export function isControlsPosition(v: unknown): v is ControlsPosition {
 export function barOffsets(pos: ControlsPosition): Record<string, number> {
   switch (pos) {
     case "top-left":
-      return { top: 24, left: EDGE };
+      return { top: TOP, left: EDGE };
     case "top-right":
-      return { top: 24, right: EDGE };
+      return { top: TOP, right: EDGE };
     default:
       return { bottom: 36, right: EDGE };
   }
@@ -33,9 +36,9 @@ export function noteOffsets(pos: ControlsPosition): Record<string, number> {
   const gap = 10;
   switch (pos) {
     case "top-left":
-      return { top: 24 + BAR_HEIGHT + gap, left: EDGE };
+      return { top: TOP + BAR_HEIGHT + gap, left: EDGE };
     case "top-right":
-      return { top: 24 + BAR_HEIGHT + gap, right: EDGE };
+      return { top: TOP + BAR_HEIGHT + gap, right: EDGE };
     default:
       return { bottom: 36 + BAR_HEIGHT + gap, right: EDGE };
   }
@@ -43,7 +46,7 @@ export function noteOffsets(pos: ControlsPosition): Record<string, number> {
 
 /** The debug overlay lives top-left; push it down when the bar is there too. */
 export function debugOverlayTop(pos: ControlsPosition, barVisible: boolean): number {
-  return barVisible && pos === "top-left" ? 24 + BAR_HEIGHT + 12 : 16;
+  return barVisible && pos === "top-left" ? TOP + BAR_HEIGHT + 12 : 16;
 }
 
 /**

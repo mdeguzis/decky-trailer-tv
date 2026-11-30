@@ -33,7 +33,7 @@ describe("layout", () => {
 
   it("places the bar and keeps the note next to it", () => {
     expect(barOffsets("bottom-right")).toEqual({ bottom: 36, right: 40 });
-    expect(barOffsets("top-left")).toEqual({ top: 24, left: 40 });
+    expect(barOffsets("top-left")).toEqual({ top: 56, left: 40 });
     expect(noteOffsets("top-right").top).toBeGreaterThan(barOffsets("top-right").top);
     expect(noteOffsets("bottom-right").bottom).toBeGreaterThan(barOffsets("bottom-right").bottom);
   });
