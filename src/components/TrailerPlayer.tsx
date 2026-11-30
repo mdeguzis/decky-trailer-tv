@@ -44,6 +44,8 @@ import { playlistInfoLines, preloadLines, waitingText } from "../lib/playlistInf
 // of waiting out the 20s playback-time poll (seen on the Deck: ~20s).
 const EMPTY_POLL_MS = 1000;
 const PLAYING_POLL_MS = 20_000;
+// While the backend is still building, pick up new clips this often.
+const BUILDING_POLL_MS = 2000;
 
 // Spinner keyframes, injected once.
 const SPINNER_CSS = "@keyframes ttv-spin { to { transform: rotate(360deg); } }";
@@ -428,14 +430,16 @@ export function TrailerPlayer() {
     let cancelled = false;
     let timer: number | undefined;
     const mountedAt = Date.now();
+    // Build status rides along every poll so a running build is noticed and
+    // its new clips picked up every 2s (the trailer count climbs), instead of
+    // only every 20s.
+    let building = false;
     const poll = () => {
-      const empty = clipCountRef.current === 0;
-      const work = empty
-        ? Promise.all([getPlaylist(false), getBuildStatus()]).then(([pl, st]) => {
-            setBuildStatus(st);
-            return pl;
-          })
-        : getPlaylist(false);
+      const work = Promise.all([getPlaylist(false), getBuildStatus()]).then(([pl, st]) => {
+        setBuildStatus(st);
+        building = st.building;
+        return pl;
+      });
       void work
         .then((pl) => {
           if (cancelled) return;
@@ -457,7 +461,10 @@ export function TrailerPlayer() {
         })
         .catch((e) => logEvent("WARNING", "playlist poll failed", { error: String(e) }))
         .finally(() => {
-          if (!cancelled) timer = window.setTimeout(poll, clipCountRef.current === 0 ? EMPTY_POLL_MS : PLAYING_POLL_MS);
+          if (!cancelled) {
+            const delay = clipCountRef.current === 0 ? EMPTY_POLL_MS : building ? BUILDING_POLL_MS : PLAYING_POLL_MS;
+            timer = window.setTimeout(poll, delay);
+          }
         });
     };
     timer = window.setTimeout(poll, EMPTY_POLL_MS);
@@ -800,9 +807,9 @@ export function TrailerPlayer() {
           style={{
             position: "absolute",
             right: 16,
-            // Top right, under Steam's top bar; below the control bar when that
-            // is top right too.
-            top: controlsPos === "top-right" ? 56 + 48 + 12 : 56,
+            // Top right, level with the stats box on the left; below the control
+            // bar when that is top right too.
+            top: controlsPos === "top-right" ? 56 + 48 + 12 : 16,
             maxWidth: 420,
             padding: "8px 12px",
             background: "rgba(0,0,0,0.6)",
