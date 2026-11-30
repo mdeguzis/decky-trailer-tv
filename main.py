@@ -46,7 +46,10 @@ APPID_CACHE_TTL_SECONDS = 6 * 60 * 60
 # Soft preload: at startup, one small GetItems batch per source so switching
 # sources plays within a second. Sources run one after another with a gap so it
 # stays out of the way of the real build.
-PRELOAD_SOURCES = ("latest", "popular", "trending", "random", "tags", "foryou")
+PRELOAD_SOURCES = ("latest", "popular", "trending", "random", "tags", "foryou", "wishlist")
+# Sources built from this session's client data (backlog / wishlist): never
+# served from the disk appid cache, and reshuffled every build.
+CLIENT_SOURCES = ("foryou", "wishlist")
 PRELOAD_SIZE = 40
 PRELOAD_GAP_SECONDS = 2.0
 PRELOAD_WAIT_FOR_BUILD_SECONDS = 120
@@ -121,6 +124,9 @@ class Plugin:
         self._played_history: list[dict[str, Any]] = []
         # Owned games with little playtime, sent by the frontend for "foryou".
         self._backlog: list[int] = []
+        # The wishlist as read by the frontend (logged-in store data, works for
+        # private wishlists). None until it is sent; then the public API is skipped.
+        self._wishlist: list[int] | None = None
         # Set when the backlog lands mid-build for "foryou": rebuild once it ends.
         self._rebuild_pending = False
         self._tags_cache: list[dict[str, Any]] = []
@@ -222,7 +228,7 @@ class Plugin:
         settings = load_settings(self._settings_path)
         source = source_key(settings)
         # foryou reshuffles wishlist + backlog every build, like random.
-        is_random = source in ("random", "foryou")
+        is_random = source in ("random", *CLIENT_SOURCES)
         source_changed = source != self._playlist_source
         full_rebuild = is_random or source_changed
 
@@ -288,6 +294,8 @@ class Plugin:
                     continue
                 if mode == "foryou" and not self._backlog:
                     continue
+                if mode == "wishlist" and self._wishlist is None:
+                    continue  # preloaded once the frontend sends it (set_wishlist)
                 try:
                     appids, origins, counts, _ = await self._get_candidates(key, {**settings, "source": mode})
                     clips = await loop.run_in_executor(
@@ -352,6 +360,30 @@ class Plugin:
                 await self.refresh_playlist()
         return len(self._backlog)
 
+    async def set_wishlist(self, appids: list[int]) -> int:
+        """Store the wishlist the frontend read; rebuild Wishlist / For you if it changed."""
+        clean = [int(a) for a in appids if isinstance(a, int) and a > 0] if isinstance(appids, list) else []
+        clean = list(dict.fromkeys(clean))
+        changed = clean != self._wishlist
+        self._wishlist = clean
+        source = load_settings(self._settings_path).get("source")
+        decky.logger.info(
+            "set_wishlist | count=%d changed=%s source=%s building=%s",
+            len(clean), changed, source, self._playlist_building,
+        )
+        if not changed:
+            return len(clean)
+        for mode in CLIENT_SOURCES:
+            self._preloaded.pop(mode, None)
+        if source in CLIENT_SOURCES:
+            if self._playlist_building:
+                self._rebuild_pending = True
+            else:
+                await self.refresh_playlist()
+        elif load_settings(self._settings_path).get("preloadPlaylists", True):
+            asyncio.create_task(self._preload_sources(CLIENT_SOURCES))
+        return len(clean)
+
     async def get_popular_tags(self) -> list[dict[str, Any]]:
         """Steam's popular tags [{tagid, name}] for the tag picker, cached a day."""
         if self._tags_cache and time.time() - self._tags_cached_at < TAGS_CACHE_TTL_SECONDS:
@@ -398,22 +430,24 @@ class Plugin:
         """
         loop = asyncio.get_running_loop()
         mode = str(settings.get("source", "popular"))
-        appids = None if mode == "foryou" else self._load_appid_cache(source)
+        appids = None if mode in CLIENT_SOURCES else self._load_appid_cache(source)
         if appids is not None:
             decky.logger.info("candidates: using cached appids | source=%s count=%d", source, len(appids))
             return appids, dict(self._cached_origins), {}, True
-        steamid = await loop.run_in_executor(None, read_steamid64) if mode == "foryou" else None
+        steamid = await loop.run_in_executor(None, read_steamid64) if mode in CLIENT_SOURCES else None
         tags = list(settings.get("tags") or [])
         backlog = list(self._backlog)
+        wishlist = list(self._wishlist) if self._wishlist is not None else None
         decky.logger.info(
-            "candidates: fetching | source=%s tags=%s steamid_set=%s backlog=%d",
-            source, tags, bool(steamid), len(backlog),
+            "candidates: fetching | source=%s tags=%s steamid_set=%s backlog=%d wishlist_sent=%s",
+            source, tags, bool(steamid), len(backlog), None if wishlist is None else len(wishlist),
         )
         origins: dict[int, str] = {}
         appids = await loop.run_in_executor(
             None,
             lambda: get_candidate_appids(
                 curl_json, mode, tags=tags, steamid=steamid, backlog=backlog, origins=origins,
+                wishlist=wishlist,
             ),
         )
         raw_counts = origins.pop(-1, None)
@@ -421,7 +455,7 @@ class Plugin:
         if raw_counts:
             wish, owned = (int(x) for x in raw_counts.split(","))
             counts = {"wishlist": wish, "backlog": owned}
-        if mode != "foryou":
+        if mode not in CLIENT_SOURCES:
             self._save_appid_cache(source, appids, origins)
         return appids, origins, counts, False
 
