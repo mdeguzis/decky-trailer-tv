@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.3] - 2026-11-29
+
+### Changed
+- Player controls work like Steam's video player. They are always available
+  but hidden while a trailer plays; the D-pad, A, a touch or the mouse brings
+  them up, and they hide again after a few seconds. While they are hidden, A
+  only brings them up, so it can't press Store or the bookmark by accident.
+- "Player controls when idle" in the Quick Access panel replaces "Show player
+  controls": Hide (default), Fade (the bar dims instead of disappearing) or Stay
+  visible.
+- B, X, Y, the menu buttons or Escape close the screensaver, instead of any
+  input. The D-pad and A now show the controls.
+
+### Fixed
+- Closing the screensaver with B now goes through the PIN lock like every other
+  way out.
+- Touch, mouse and keyboard input on the trailer screen is picked up. The player
+  was listening on the wrong window, so only controller input reached it.
+
 ## [0.9.2] - 2026-11-29
 
 ### Added
