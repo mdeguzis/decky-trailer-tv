@@ -33,6 +33,12 @@ export interface Settings {
   controlsIdle: "hide" | "fade" | "show";
   /** Game title when idle; same modes as the controls, shown by default. */
   titleIdle: "hide" | "fade" | "show";
+  /** Content controls: family-friendly overrides the two below. */
+  familyFriendly: boolean;
+  /** Steam content descriptor ids to skip (1-5). */
+  blockedDescriptors: number[];
+  /** Skip games with adult user tags (Sexual Content, Nudity, Hentai). */
+  blockAdultTags: boolean;
   /** Green store button on the player that opens the playing game's store page. */
   showStoreLink: boolean;
   /** Where the player's control bar sits. */

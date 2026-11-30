@@ -19,7 +19,7 @@ def _plugin(tmp_path, monkeypatch, settings):
         return [1, 2, 3], {1: "tag:5"}, {}, False
 
     monkeypatch.setattr(plugin, "_get_candidates", fake_candidates)
-    monkeypatch.setattr(main, "fetch_clips_batch", lambda fetch, ids: [{"appid": a, "name": str(a)} for a in ids])
+    monkeypatch.setattr(main, "fetch_clips_batch", lambda fetch, ids, policy=None: [{"appid": a, "name": str(a)} for a in ids])
     return main, plugin, asked
 
 

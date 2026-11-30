@@ -32,6 +32,7 @@ from lib.plugin_updater import (
     start_apply_update as _updater_start,
 )
 from lib.settings import load_settings, save_settings
+from lib.content_policy import policy_from_settings
 from lib.preload_order import order_by_usage
 from lib.sources import POPULAR_TAGS_URL, parse_popular_tags
 from lib.steam_config import (
@@ -54,6 +55,9 @@ CLIENT_SOURCES = ("foryou", "wishlist")
 PRELOAD_SIZE = 40
 PRELOAD_GAP_SECONDS = 2.0
 PRELOAD_WAIT_FOR_BUILD_SECONDS = 120
+
+# Settings that change what may play: a change rebuilds and drops preloads.
+CONTENT_KEYS = ("familyFriendly", "blockedDescriptors", "blockAdultTags")
 
 # Steam's popular tag list barely changes; refetch daily for the picker.
 TAGS_CACHE_TTL_SECONDS = 24 * 60 * 60
@@ -201,8 +205,25 @@ class Plugin:
         return load_settings(self._settings_path)
 
     async def set_settings(self, partial: dict[str, Any]) -> dict[str, Any]:
+        before = load_settings(self._settings_path)
         updated = save_settings(self._settings_path, partial)
         decky.logger.info("settings updated | %s", updated)
+        if any(before.get(k) != updated.get(k) for k in CONTENT_KEYS):
+            # Clips already built (or preloaded) were filtered with the old
+            # rules; rebuild so nothing slips past the new ones.
+            policy = policy_from_settings(updated)
+            decky.logger.info(
+                "content controls changed, rebuilding | family=%s descriptors=%s adult_tags=%s",
+                policy.family_friendly, sorted(policy.descriptors), policy.block_adult_tags,
+            )
+            self._preloaded.clear()
+            self._preload_status.clear()
+            self._playlist_source = ""
+            if self._playlist_building:
+                self._rebuild_pending = True
+            else:
+                await self.refresh_playlist()
+            asyncio.create_task(self._preload_sources(PRELOAD_SOURCES))
         return updated
 
     async def get_playlist(self, force_refresh: bool = False) -> list[dict[str, Any]]:
@@ -361,7 +382,7 @@ class Plugin:
                 try:
                     appids, origins, counts, _ = await self._get_candidates(key, {**settings, "source": mode})
                     clips = await loop.run_in_executor(
-                        None, fetch_clips_batch, curl_json, appids[:PRELOAD_SIZE],
+                        None, fetch_clips_batch, curl_json, appids[:PRELOAD_SIZE], policy_from_settings(settings),
                     )
                     for clip in clips:
                         if origins.get(clip["appid"]):
@@ -545,6 +566,7 @@ class Plugin:
         self._playlist_candidates = 0
         self._playlist_checked = 0
         loop = asyncio.get_running_loop()
+        policy = policy_from_settings(settings)
         try:
             appids, origins, counts, from_cache = await self._get_candidates(source, settings)
             self._origins = origins
@@ -570,7 +592,7 @@ class Plugin:
             # each batch so the player can start on the first one.
             for i in range(0, len(appids), GETITEMS_BATCH):
                 batch = appids[i:i + GETITEMS_BATCH]
-                clips = await loop.run_in_executor(None, fetch_clips_batch, curl_json, batch)
+                clips = await loop.run_in_executor(None, fetch_clips_batch, curl_json, batch, policy)
                 for clip in clips:
                     origin = self._origins.get(clip["appid"])
                     if origin:

@@ -37,6 +37,16 @@ handles its own display. The plugin just keeps playing trailers until you press 
 | Play audio | Muted by default (a screensaver probably should not blare) |
 | Start after idle | 0 follows Steam's dim timeout. Otherwise 5 to 60 minutes |
 
+## Content controls
+
+Settings > Content controls decides what can play. By default Trailer TV skips games
+with Steam's sexual content warnings (some or frequent nudity or sexual content, and
+adult only sexual content) and games the community tagged Sexual Content, Nudity or
+Hentai, which also keeps those tags out of the tag picker. Violence and general mature
+content play unless you tick their boxes. Family-friendly ticks everything, skips games
+rated ESRB M or AO and PEGI 16 or 18, and only plays trailers Steam marks as suitable
+for all ages.
+
 ## Steam's own screensaver
 
 The October 13, 2026 Steam client added a built-in screensaver (it showed up in the

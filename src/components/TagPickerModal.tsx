@@ -4,7 +4,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ModalRoot, ToggleField, Focusable, showModal } from "@decky/ui";
-import { getPopularTags, logEvent, type SteamTag } from "../lib/backend";
+import { getPopularTags, getSettings, logEvent, type SteamTag } from "../lib/backend";
+import { pickerTags } from "../lib/contentControls";
 import { MAX_TAGS } from "../lib/sources";
 
 interface Props {
@@ -21,10 +22,15 @@ function TagPickerModal({ initial, onChange, closeModal }: Props) {
   const [pinned] = useState<Set<number>>(() => new Set(initial));
 
   useEffect(() => {
-    getPopularTags()
-      .then((t) => {
-        setTags(t);
-        logEvent("DEBUG", "tag picker loaded", { count: t.length, selected: initial.length });
+    Promise.all([getPopularTags(), getSettings()])
+      .then(([t, s]) => {
+        // Content controls: adult tags aren't offered while they're blocked.
+        const blockAdult = !!s.familyFriendly || s.blockAdultTags !== false;
+        const shown = pickerTags(t, blockAdult, initial);
+        setTags(shown);
+        logEvent("DEBUG", "tag picker loaded", {
+          count: shown.length, hiddenAdultTags: t.length - shown.length, selected: initial.length,
+        });
       })
       .catch((e) => {
         setError(String(e));

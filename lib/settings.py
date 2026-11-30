@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .content_policy import DEFAULT_BLOCKED_DESCRIPTORS, clean_descriptors
+
 DEFAULT_SETTINGS: dict[str, Any] = {
     "enabled": True,         # master on/off; off pauses the auto-trigger
     "source": "popular",     # latest | popular | trending | random | tags | foryou
@@ -19,6 +21,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "preloadPlaylists": True,   # load a small first batch of every source at startup
     "controlsIdle": "hide",  # player bar when idle: hide | fade | show
     "titleIdle": "show",  # game title when idle: hide | fade | show
+    # Content controls (see lib/content_policy.py)
+    "familyFriendly": False,
+    "blockedDescriptors": list(DEFAULT_BLOCKED_DESCRIPTORS),
+    "blockAdultTags": True,
     "showStoreLink": False,  # store button on the player for the trailer playing
     "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
 }
@@ -85,6 +91,9 @@ def load_settings(path: Path) -> dict[str, Any]:
         merged["controlsIdle"] = "hide"
     if merged["titleIdle"] not in CONTROLS_IDLE_MODES:
         merged["titleIdle"] = "show"
+    merged["blockedDescriptors"] = clean_descriptors(merged["blockedDescriptors"])
+    merged["familyFriendly"] = bool(merged["familyFriendly"])
+    merged["blockAdultTags"] = bool(merged["blockAdultTags"])
     return merged
 
 
@@ -102,5 +111,8 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
         current["controlsIdle"] = "hide"
     if current["titleIdle"] not in CONTROLS_IDLE_MODES:
         current["titleIdle"] = "show"
+    current["blockedDescriptors"] = clean_descriptors(current["blockedDescriptors"])
+    current["familyFriendly"] = bool(current["familyFriendly"])
+    current["blockAdultTags"] = bool(current["blockAdultTags"])
     Path(path).write_text(json.dumps(current, separators=(",", ":")))
     return current

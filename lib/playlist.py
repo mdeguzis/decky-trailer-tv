@@ -9,6 +9,12 @@ import logging
 import random
 from typing import Any, Callable, Iterable
 
+from .content_policy import (
+    DEFAULT_POLICY,
+    ContentPolicy,
+    blocked_reason_appdetails,
+    blocked_reason_item,
+)
 from .sources import foryou_appids, tag_appids, wishlist_appids
 
 # Routes through the same handler as the rest of the plugin (see lib.plugin_logging)
@@ -163,10 +169,12 @@ def _steamspy_appids(fetch_json: FetchJson, url: str) -> list[int]:
     return appids
 
 
-def fetch_clip(fetch_json: FetchJson, appid: int) -> dict[str, Any] | None:
+def fetch_clip(
+    fetch_json: FetchJson, appid: int, policy: ContentPolicy = DEFAULT_POLICY,
+) -> dict[str, Any] | None:
     """Fetch and parse trailer details for a single app; returns clip or None."""
     details = fetch_json(APPDETAILS_URL.format(appid=appid))
-    return parse_trailer(details, appid)
+    return parse_trailer(details, appid, policy)
 
 
 def buckets_for_source(source: str) -> list[str]:
@@ -190,39 +198,14 @@ def parse_featured_appids(data: dict[str, Any], categories: list[str]) -> list[i
     return appids
 
 
-# Steam content-descriptor IDs that flag sexual / adult content. A screensaver
-# can be on a TV in a shared space, so we never play these.
-#   1 = Some Nudity or Sexual Content
-#   3 = Adult Only Sexual Content
-#   4 = Frequent Nudity or Sexual Content
-# (2 = Frequent Violence/Gore and 5 = General Mature are intentionally allowed.)
-_ADULT_DESCRIPTOR_IDS = frozenset({1, 3, 4})
-_ADULT_GENRE_KEYWORDS = ("sexual content", "nudity", "nsfw")
+def is_adult_content(data: dict[str, Any], policy: ContentPolicy = DEFAULT_POLICY) -> bool:
+    """True if an appdetails app may not play under `policy` (see content_policy)."""
+    return blocked_reason_appdetails(data, policy) is not None
 
 
-def is_adult_content(data: dict[str, Any]) -> bool:
-    """True if the app is flagged as adult/sexual content and must never play.
-
-    Checks Steam's content descriptors, an 18+ age gate, and adult genres so a
-    title slips through only if Steam itself exposes no adult signal at all.
-    """
-    descriptors = data.get("content_descriptors") or {}
-    ids = descriptors.get("ids") or []
-    if any(isinstance(i, int) and i in _ADULT_DESCRIPTOR_IDS for i in ids):
-        return True
-    try:
-        if int(data.get("required_age") or 0) >= 18:
-            return True
-    except (TypeError, ValueError):
-        pass
-    for genre in data.get("genres") or []:
-        description = (genre.get("description") or "").lower()
-        if any(keyword in description for keyword in _ADULT_GENRE_KEYWORDS):
-            return True
-    return False
-
-
-def parse_trailer(appdetails: dict[str, Any], appid: int) -> dict[str, Any] | None:
+def parse_trailer(
+    appdetails: dict[str, Any], appid: int, policy: ContentPolicy = DEFAULT_POLICY,
+) -> dict[str, Any] | None:
     """Extract a single playable trailer for `appid`, or None if unavailable.
 
     Returns {appid, name, hls_url, thumbnail}. Prefers the movie flagged
@@ -236,19 +219,16 @@ def parse_trailer(appdetails: dict[str, Any], appid: int) -> dict[str, Any] | No
     # Only real games -- skip hardware (e.g. "Steam Deck"), DLC, soundtracks, etc.
     if data.get("type") != "game":
         return None
-    # Never play adult/NSFW titles in a screensaver.
-    if is_adult_content(data):
-        logger.info(
-            "parse_trailer: blocked adult content | appid=%s name=%s descriptors=%s required_age=%s",
-            appid,
-            data.get("name"),
-            (data.get("content_descriptors") or {}).get("ids"),
-            data.get("required_age"),
-        )
+    # Content controls (Settings): adult content is blocked by default.
+    reason = blocked_reason_appdetails(data, policy)
+    if reason:
+        logger.info("parse_trailer: blocked | appid=%s name=%s reason=%s", appid, data.get("name"), reason)
         return None
     movies = data.get("movies") or []
     if not movies:
         return None
+    # appdetails has no per-trailer all_ages flag, so family-friendly keeps the
+    # game-level checks above and takes the highlight trailer.
     chosen = next((m for m in movies if m.get("highlight")), movies[0])
     hls_url = chosen.get("hls_h264")
     if not hls_url:
@@ -274,9 +254,6 @@ TRAILER_CDN = "https://video.akamai.steamstatic.com/store_trailers/"
 THUMB_CDN = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/"
 GETITEMS_BATCH = 100
 _GETITEMS_GAME_TYPE = 0
-# appdetails blocked required_age >= 18; GetItems has no required_age, only the
-# ESRB / PEGI rating. These are the adults-only ratings.
-_ADULT_RATINGS = frozenset({"ao", "18"})
 
 
 def getitems_url(appids: Iterable[int]) -> str:
@@ -287,20 +264,18 @@ def getitems_url(appids: Iterable[int]) -> str:
     payload = {
         "ids": [{"appid": int(a)} for a in appids],
         "context": {"language": "english", "country_code": "US"},
-        "data_request": {"include_trailers": True, "include_basic_info": True, "include_ratings": True},
+        "data_request": {
+            "include_trailers": True,
+            "include_basic_info": True,
+            "include_ratings": True,
+            # tagids, for the adult-tag content control
+            "include_tag_count": 20,
+        },
     }
     return GETITEMS_URL.format(payload=quote(json.dumps(payload, separators=(",", ":"))))
 
 
-def _is_adult_item(item: dict[str, Any]) -> bool:
-    ids = item.get("content_descriptorids") or []
-    if any(isinstance(i, int) and i in _ADULT_DESCRIPTOR_IDS for i in ids):
-        return True
-    rating = str((item.get("game_rating") or {}).get("rating") or "").lower()
-    return rating in _ADULT_RATINGS
-
-
-def parse_getitems_clip(item: dict[str, Any]) -> dict[str, Any] | None:
+def parse_getitems_clip(item: dict[str, Any], policy: ContentPolicy = DEFAULT_POLICY) -> dict[str, Any] | None:
     """One GetItems store_item to a clip {appid, name, hls_url, thumbnail}, or None.
 
     Same rules as parse_trailer: games only, never adult content, HLS only.
@@ -309,12 +284,9 @@ def parse_getitems_clip(item: dict[str, Any]) -> dict[str, Any] | None:
     appid = item.get("appid")
     if not isinstance(appid, int) or item.get("type") != _GETITEMS_GAME_TYPE:
         return None
-    if _is_adult_item(item):
-        logger.info(
-            "parse_getitems_clip: blocked adult content | appid=%s name=%s descriptors=%s rating=%s",
-            appid, item.get("name"), item.get("content_descriptorids"),
-            (item.get("game_rating") or {}).get("rating"),
-        )
+    reason = blocked_reason_item(item, policy)
+    if reason:
+        logger.info("parse_getitems_clip: blocked | appid=%s name=%s reason=%s", appid, item.get("name"), reason)
         return None
     trailers = (item.get("trailers") or {}).get("highlights") or []
     playable = []
@@ -328,6 +300,8 @@ def parse_getitems_clip(item: dict[str, Any]) -> dict[str, Any] | None:
         )
         if hls:
             playable.append((trailer, hls))
+    if policy.all_ages_trailers_only:
+        playable = [(t, h) for t, h in playable if t.get("all_ages")]
     if not playable:
         return None
     trailer, hls = next(((t, h) for t, h in playable if t.get("all_ages")), playable[0])
@@ -340,7 +314,9 @@ def parse_getitems_clip(item: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def fetch_clips_batch(fetch_json: FetchJson, appids: list[int]) -> list[dict[str, Any]]:
+def fetch_clips_batch(
+    fetch_json: FetchJson, appids: list[int], policy: ContentPolicy = DEFAULT_POLICY,
+) -> list[dict[str, Any]]:
     """Clips for a batch of apps in one GetItems call, in the order asked.
 
     A failed GetItems call falls back to one appdetails call per app (logged),
@@ -362,7 +338,7 @@ def fetch_clips_batch(fetch_json: FetchJson, appids: list[int]) -> list[dict[str
         clips = []
         for appid in appids:
             try:
-                clip = fetch_clip(fetch_json, appid)
+                clip = fetch_clip(fetch_json, appid, policy)
             except Exception as inner:  # noqa: BLE001
                 logger.debug("fetch_clips_batch: appdetails failed | appid=%d err=%s", appid, inner)
                 continue
@@ -371,7 +347,7 @@ def fetch_clips_batch(fetch_json: FetchJson, appids: list[int]) -> list[dict[str
         return clips
 
     by_id = {i.get("appid"): i for i in items if isinstance(i, dict)}
-    clips = [c for c in (parse_getitems_clip(by_id[a]) for a in appids if a in by_id) if c]
+    clips = [c for c in (parse_getitems_clip(by_id[a], policy) for a in appids if a in by_id) if c]
     logger.info(
         "fetch_clips_batch: GetItems | asked=%d returned=%d clips=%d",
         len(appids), len(by_id), len(clips),
