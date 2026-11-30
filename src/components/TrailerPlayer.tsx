@@ -801,6 +801,11 @@ export function TrailerPlayer() {
               WebkitLineClamp: 2,
               WebkitBoxOrient: "vertical",
               overflow: "hidden",
+              // overflow: hidden (needed for the two-line clamp) also clipped the
+              // 2px outline on the last letter (Deck, 2026-11-29). Room inside,
+              // offset by a negative margin so the title doesn't move.
+              padding: "4px 6px",
+              margin: "-4px -6px",
             }}
           >
             {truncateTitle(current.name, TITLE_MAX_CHARS)}
