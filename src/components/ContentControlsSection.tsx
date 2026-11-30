@@ -1,21 +1,28 @@
-// Settings > Content controls. Family-friendly on top (it ticks every box
-// below and locks them); then one box per Steam content descriptor and one
-// for adult user tags. Any change rebuilds the playlist in the backend.
+// Settings > Content controls. Family-friendly on top (it unticks and locks
+// everything below); then, like Steam's own Mature Content preferences, one
+// "show" box per content descriptor, defaulting to Steam's (only General Mature
+// Content), and copied from the user's Steam store preferences on first run.
+// The adult user tags box stays a "skip" setting. Any change rebuilds the
+// playlist in the backend.
 
 import { useEffect, useState } from "react";
-import { PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
+import { ButtonItem, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 import { getSettings, logEvent, setSettings } from "../lib/backend";
 import type { Settings } from "../lib/types";
 import {
   ADULT_TAGS,
+  CONTENT_DEFAULTS,
+  contentStatus,
   DEFAULT_BLOCKED_DESCRIPTORS,
   DESCRIPTORS,
   effectiveDescriptors,
+  readSteamExcludedDescriptors,
   toggleDescriptor,
 } from "../lib/contentControls";
 
 export function ContentControlsSection() {
   const [settings, setLocal] = useState<Settings | null>(null);
+  const [syncNote, setSyncNote] = useState<string | null>(null);
 
   useEffect(() => {
     void getSettings().then(setLocal);
@@ -32,6 +39,18 @@ export function ContentControlsSection() {
     window.__TRAILER_TV_RELOAD__?.();
   };
 
+  const syncFromSteam = async () => {
+    const blocked = await readSteamExcludedDescriptors();
+    if (blocked == null) {
+      setSyncNote("Couldn't read your Steam store preferences (offline or signed out).");
+      logEvent("WARNING", "content controls: Steam preferences unreadable", {});
+      return;
+    }
+    await update({ blockedDescriptors: blocked, contentFromSteamDone: true, contentSource: "steam" });
+    setSyncNote(`Copied from your Steam store preferences (${5 - blocked.length} of 5 shown).`);
+    logEvent("INFO", "content controls: copied from Steam", { blocked, via: "dynamicstore/userdata" });
+  };
+
   if (!settings) return null;
   const family = !!settings.familyFriendly;
   const stored = settings.blockedDescriptors ?? DEFAULT_BLOCKED_DESCRIPTORS;
@@ -42,33 +61,64 @@ export function ContentControlsSection() {
       <PanelSectionRow>
         <ToggleField
           label="Family-friendly"
-          description="Blocks every content warning below, games rated ESRB M or AO and PEGI 16 or 18, and plays only trailers Steam marks as suitable for all ages. Good for a TV in a shared room."
+          description="Hides every content type below, games rated ESRB M or AO and PEGI 16 or 18, and plays only trailers Steam marks as suitable for all ages. Good for a TV in a shared room."
           checked={family}
           onChange={(v) => void update({ familyFriendly: v })}
         />
       </PanelSectionRow>
       <PanelSectionRow>
         <div style={{ fontSize: 12, opacity: 0.75, paddingTop: 4 }}>
-          Skip games with these Steam content warnings:
+          Show trailers for games with these Steam content warnings. Like Steam, only General Mature
+          Content is on by default; your Steam store preferences are copied in the first time.
         </div>
       </PanelSectionRow>
       {DESCRIPTORS.map((d) => (
         <PanelSectionRow key={d.id}>
           <ToggleField
             label={d.label}
-            checked={blocked.includes(d.id)}
+            checked={!blocked.includes(d.id)}
             disabled={family}
-            onChange={(v) => void update({ blockedDescriptors: toggleDescriptor(stored, d.id, v) })}
+            onChange={(show) =>
+              void update({ blockedDescriptors: toggleDescriptor(stored, d.id, !show), contentSource: "user" })
+            }
           />
         </PanelSectionRow>
       ))}
       <PanelSectionRow>
+        <div style={{ fontSize: 12, color: "#67c1f5", padding: "4px 0" }}>
+          {syncNote ?? contentStatus(settings.contentSource, family)}
+        </div>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem
+          layout="below"
+          disabled={family}
+          description="Copy the Mature Content choices from Steam (Account > Preferences). You can change them here afterwards."
+          onClick={() => void syncFromSteam()}
+        >
+          Use my Steam store preferences
+        </ButtonItem>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem
+          layout="below"
+          description="Steam's defaults: only General Mature Content shown, adult tags skipped, Family-friendly off."
+          onClick={() => {
+            setSyncNote(null);
+            logEvent("INFO", "content controls: reset to defaults", {});
+            void update({ ...CONTENT_DEFAULTS });
+          }}
+        >
+          Reset to defaults
+        </ButtonItem>
+      </PanelSectionRow>
+      <PanelSectionRow>
         <ToggleField
-          label="Adult user tags"
+          label="Skip adult user tags"
           description={`Skip games the community tagged ${ADULT_TAGS.map((t) => t.name).join(", ")}, even when the developer set no content warning. Also hides those tags from the tag picker.`}
           checked={family || settings.blockAdultTags !== false}
           disabled={family}
-          onChange={(v) => void update({ blockAdultTags: v })}
+          onChange={(v) => void update({ blockAdultTags: v, contentSource: "user" })}
         />
       </PanelSectionRow>
     </PanelSection>

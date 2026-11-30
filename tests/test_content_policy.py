@@ -28,11 +28,10 @@ def _item(appid=1, descriptors=None, rating=None, tags=(), all_ages=(True,)):
     return item
 
 
-def test_defaults_block_sexual_content_but_not_violence():
-    assert parse_getitems_clip(_item(descriptors=[1])) is None
-    assert parse_getitems_clip(_item(descriptors=[3])) is None
-    assert parse_getitems_clip(_item(descriptors=[4])) is None
-    assert parse_getitems_clip(_item(descriptors=[2, 5], rating="m")) is not None
+def test_defaults_match_steam_only_general_mature_plays():
+    for d in (1, 2, 3, 4):
+        assert parse_getitems_clip(_item(descriptors=[d])) is None, d
+    assert parse_getitems_clip(_item(descriptors=[5], rating="m")) is not None
 
 
 def test_default_blocks_adult_user_tags():
@@ -49,7 +48,10 @@ def test_adult_tags_can_be_allowed():
 def test_each_descriptor_box_is_honoured():
     policy = policy_from_settings({"blockedDescriptors": [2]})
     assert parse_getitems_clip(_item(descriptors=[2]), policy) is None
-    assert parse_getitems_clip(_item(descriptors=[1]), policy) is not None  # unticked
+    assert parse_getitems_clip(_item(descriptors=[1]), policy) is not None  # allowed
+    # A Steam account that excludes nothing (the Deck's, 2026-11-29) plays all five.
+    everything = policy_from_settings({"blockedDescriptors": []})
+    assert parse_getitems_clip(_item(descriptors=[1, 2, 3, 4, 5]), everything) is not None
 
 
 def test_family_friendly_blocks_everything_and_requires_all_ages_trailers():
@@ -69,22 +71,25 @@ def test_appdetails_path_uses_the_same_policy():
         return {"7": {"success": True, "data": {**base, **data}}}
 
     assert parse_trailer(details(content_descriptors={"ids": [4]}), 7) is None
+    assert parse_trailer(details(content_descriptors={"ids": [5]}), 7) is not None
     assert parse_trailer(details(required_age=18), 7) is None
     assert parse_trailer(details(required_age=16), 7) is not None
     fam = policy_from_settings({"familyFriendly": True})
     assert parse_trailer(details(required_age=16), 7, fam) is None
-    assert parse_trailer(details(content_descriptors={"ids": [2]}), 7, fam) is None
+    assert parse_trailer(details(content_descriptors={"ids": [5]}), 7, fam) is None
 
 
 def test_clean_descriptors_and_settings_round_trip(tmp_path):
     assert clean_descriptors([5, 2, 2, 9, "1", True]) == [2, 5]
-    assert clean_descriptors("junk") == [1, 3, 4]
+    assert clean_descriptors("junk") == [1, 2, 3, 4]
+    assert clean_descriptors([]) == []
     path = tmp_path / "s.json"
     s = load_settings(path)
-    assert (s["familyFriendly"], s["blockedDescriptors"], s["blockAdultTags"]) == (False, [1, 3, 4], True)
+    assert (s["familyFriendly"], s["blockedDescriptors"], s["blockAdultTags"]) == (False, [1, 2, 3, 4], True)
+    assert s["contentFromSteamDone"] is False
     s = save_settings(path, {"blockedDescriptors": [2, 2, 7], "familyFriendly": 1})
     assert s["blockedDescriptors"] == [2] and s["familyFriendly"] is True
-    assert DEFAULT_POLICY.descriptors == frozenset({1, 3, 4})
+    assert DEFAULT_POLICY.descriptors == frozenset({1, 2, 3, 4})
 
 
 def test_changing_a_content_control_rebuilds_and_drops_preloads(tmp_path, monkeypatch):
@@ -114,3 +119,10 @@ def test_changing_a_content_control_rebuilds_and_drops_preloads(tmp_path, monkey
     assert calls == [] and plugin._preloaded
     asyncio.run(go({"familyFriendly": True}))
     assert calls == ["refresh", "preload"] and plugin._preloaded == {}
+
+
+def test_content_source_defaults_and_validates(tmp_path):
+    path = tmp_path / "s.json"
+    assert load_settings(path)["contentSource"] == "default"
+    assert save_settings(path, {"contentSource": "steam"})["contentSource"] == "steam"
+    assert save_settings(path, {"contentSource": "hacked"})["contentSource"] == "default"

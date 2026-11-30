@@ -2,7 +2,8 @@
 // (owned games played under an hour) for For you, and the wishlist for For you
 // and Wishlist. The backend keeps both in memory for this session's builds.
 
-import { logEvent, setBacklog, setWishlist } from "./backend";
+import { getSettings, logEvent, setBacklog, setSettings, setWishlist } from "./backend";
+import { readSteamExcludedDescriptors } from "./contentControls";
 import { readBacklog } from "./sources";
 
 export async function sendBacklog(reason: string): Promise<void> {
@@ -47,6 +48,23 @@ export async function sendWishlist(reason: string): Promise<void> {
   } catch (e) {
     logEvent("WARNING", "wishlist send failed", { reason, error: String(e), wishlist: appids.length });
   }
+}
+
+/**
+ * First run only: copy the content boxes from the user's Steam store
+ * preferences (Mature Content). Until it succeeds the flag stays false and it
+ * is retried on the next start; the defaults (Steam's own) apply meanwhile.
+ */
+export async function importSteamContentPrefs(reason: string): Promise<void> {
+  const s = await getSettings();
+  if (s.contentFromSteamDone) return;
+  const blocked = await readSteamExcludedDescriptors();
+  if (blocked == null) {
+    logEvent("WARNING", "content controls: Steam preferences unreadable, keeping defaults", { reason });
+    return;
+  }
+  await setSettings({ blockedDescriptors: blocked, contentFromSteamDone: true, contentSource: "steam" });
+  logEvent("INFO", "content controls: copied from Steam on first run", { reason, blocked });
 }
 
 /** Both, for For you / Wishlist and for the preload. */

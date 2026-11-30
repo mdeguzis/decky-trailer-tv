@@ -90,9 +90,9 @@ def test_parse_trailer_blocks_18_plus_and_adult_genres():
 
 
 def test_parse_trailer_allows_non_adult_signals():
-    # Violence/gore (2) and general mature (5) are allowed; age under 18 is fine.
+    # General mature (5) is allowed by default, like Steam; age under 18 is fine.
     clip = parse_trailer(
-        _adult_appdetails(84, content_descriptors={"ids": [2, 5]}, required_age=17), 84
+        _adult_appdetails(84, content_descriptors={"ids": [5]}, required_age=17), 84
     )
     assert clip is not None
     assert parse_trailer(_appdetails(62, [{"id": 1}], success=False), 62) is None

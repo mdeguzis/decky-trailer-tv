@@ -32,7 +32,7 @@ def _item(appid=1091500, type_=0, descriptors=None, rating=None, trailers=None):
 
 
 def test_parse_getitems_clip_matches_the_appdetails_clip_shape():
-    clip = parse_getitems_clip(_item(descriptors=[2, 5], rating="m"))
+    clip = parse_getitems_clip(_item(descriptors=[5], rating="m"))
     assert clip == {
         "appid": 1091500,
         "name": "Game 1091500",
@@ -60,7 +60,7 @@ def test_parse_getitems_clip_blocks_adult_and_non_games():
     assert parse_getitems_clip(_item(rating="18")) is None
     assert parse_getitems_clip(_item(type_=4)) is None  # not a game
     assert parse_getitems_clip({"appid": 5}) is None  # unknown id: no type
-    assert parse_getitems_clip(_item(descriptors=[2, 5], rating="m")) is not None  # violence is fine
+    assert parse_getitems_clip(_item(descriptors=[5], rating="m")) is not None  # general mature is fine
 
 
 def test_getitems_url_asks_for_trailers_and_every_id():

@@ -19,7 +19,10 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
 ALL_DESCRIPTORS = (1, 2, 3, 4, 5)
-DEFAULT_BLOCKED_DESCRIPTORS = (1, 3, 4)
+# Steam's own default for the store: only General Mature Content is shown. On
+# first run the frontend replaces this with the user's Steam store preferences
+# (dynamicstore/userdata rgExcludedContentDescriptorIDs).
+DEFAULT_BLOCKED_DESCRIPTORS = (1, 2, 3, 4)
 ADULT_TAG_IDS = frozenset({12095, 6650, 9130})
 
 # ESRB "ao" and PEGI "18" are adults only; family-friendly adds ESRB "m" and

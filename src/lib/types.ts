@@ -39,6 +39,10 @@ export interface Settings {
   blockedDescriptors: number[];
   /** Skip games with adult user tags (Sexual Content, Nudity, Hentai). */
   blockAdultTags: boolean;
+  /** The content boxes were copied from the Steam store preferences (first run). */
+  contentFromSteamDone: boolean;
+  /** Where the content boxes came from, for the status line. */
+  contentSource: "default" | "steam" | "user";
   /** Green store button on the player that opens the playing game's store page. */
   showStoreLink: boolean;
   /** Where the player's control bar sits. */

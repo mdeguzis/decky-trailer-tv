@@ -6,7 +6,7 @@ import { QamPanel } from "./components/QamPanel";
 import { SettingsPage } from "./components/SettingsPage";
 import { getSettings, getDimSettings, logEvent } from "./lib/backend";
 import { steamScreensaverState, type SteamScreensaverState } from "./lib/steamScreensaver";
-import { sendClientData } from "./lib/backlog";
+import { importSteamContentPrefs, sendClientData } from "./lib/backlog";
 import { startSteamSpy } from "./lib/steamSpy";
 import {
   startPowerTracking,
@@ -329,6 +329,7 @@ export default definePlugin(() => {
     // read; send them now so they build (or preload) with it. The backend
     // rebuilds when they land.
     void sendClientData("plugin mount");
+    void importSteamContentPrefs("plugin mount");
   });
 
   return {

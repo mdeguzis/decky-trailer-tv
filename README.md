@@ -39,13 +39,15 @@ handles its own display. The plugin just keeps playing trailers until you press 
 
 ## Content controls
 
-Settings > Content controls decides what can play. By default Trailer TV skips games
-with Steam's sexual content warnings (some or frequent nudity or sexual content, and
-adult only sexual content) and games the community tagged Sexual Content, Nudity or
-Hentai, which also keeps those tags out of the tag picker. Violence and general mature
-content play unless you tick their boxes. Family-friendly ticks everything, skips games
-rated ESRB M or AO and PEGI 16 or 18, and only plays trailers Steam marks as suitable
-for all ages.
+Settings > Content controls decides what can play, using the same five content warnings
+as Steam's Mature Content preferences. Like Steam, only General Mature Content is shown
+by default, and the first time Trailer TV runs it copies your Steam store preferences
+(Account > Preferences). You can change any box afterwards; a status line says whether
+the boxes match Steam, are your own choices or are the defaults, and "Use my Steam store
+preferences" and "Reset to defaults" put them back. It
+also skips games the community tagged Sexual Content, Nudity or Hentai, and keeps those
+tags out of the tag picker. Family-friendly hides everything, skips games rated ESRB M or
+AO and PEGI 16 or 18, and only plays trailers Steam marks as suitable for all ages.
 
 ## Steam's own screensaver
 
