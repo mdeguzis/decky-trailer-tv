@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.2] - 2026-11-29
+
+### Added
+- Controls position setting in the Quick Access panel: bottom right, top right or
+  top left. It shows when the player controls or the store link are on. The
+  wishlist note and the debug overlay move with the bar, and the top positions
+  sit below Steam's own top bar so it never covers them.
+
+### Changed
+- Player controls are a little smaller.
+- Long game titles wrap onto a second line at a word break instead of running
+  under the control bar, and they get more room before the bar. Only a title
+  longer than 90 characters is cut, with "...".
+
+### Fixed
+- Pressing Next several times quickly no longer closes the screensaver. Each
+  quick press interrupted the previous trailer while it loaded, and the player
+  counted that as a playback failure; after three it gave up and closed.
+
 ## [0.9.1] - 2026-11-29
 
 ### Added
