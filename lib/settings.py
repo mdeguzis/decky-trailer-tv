@@ -17,12 +17,13 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "tags": [],              # Steam tag ids for the "tags" source (any match)
     "showPlaylistInfo": False,  # debug: source/tags/origin line under the trailer title
     "preloadPlaylists": True,   # load a small first batch of every source at startup
-    "autoHideControls": True,  # player bar fades in on D-pad/A and out after a few seconds
+    "controlsIdle": "hide",  # player bar when idle: hide | fade | show
     "showStoreLink": False,  # store button on the player for the trailer playing
     "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
 }
 
 CONTROLS_POSITIONS = ("bottom-right", "top-right", "top-left")
+CONTROLS_IDLE_MODES = ("hide", "fade", "show")
 
 MAX_TAGS = 10
 
@@ -76,6 +77,11 @@ def load_settings(path: Path) -> dict[str, Any]:
     merged["tags"] = clean_tags(merged["tags"])
     if merged["controlsPosition"] not in CONTROLS_POSITIONS:
         merged["controlsPosition"] = "bottom-right"
+    # autoHideControls (on/off) became controlsIdle; off meant keep them shown.
+    if isinstance(saved, dict) and "controlsIdle" not in saved and saved.get("autoHideControls") is False:
+        merged["controlsIdle"] = "show"
+    if merged["controlsIdle"] not in CONTROLS_IDLE_MODES:
+        merged["controlsIdle"] = "hide"
     return merged
 
 
@@ -89,5 +95,7 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
     current["tags"] = clean_tags(current["tags"])
     if current["controlsPosition"] not in CONTROLS_POSITIONS:
         current["controlsPosition"] = "bottom-right"
+    if current["controlsIdle"] not in CONTROLS_IDLE_MODES:
+        current["controlsIdle"] = "hide"
     Path(path).write_text(json.dumps(current, separators=(",", ":")))
     return current

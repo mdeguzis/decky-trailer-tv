@@ -6,6 +6,8 @@ import { addToWishlist, isOnWishlist, removeFromWishlist } from "../lib/wishlist
 import {
   barOffsets,
   debugOverlayTop,
+  idleOpacity,
+  type ControlsIdle,
   isControlsPosition,
   noteOffsets,
   TITLE_MAX_CHARS,
@@ -165,7 +167,7 @@ export function TrailerPlayer() {
   const [barVisible, setBarVisible] = useState(false);
   const barVisibleRef = useRef(false);
   const hideTimerRef = useRef<number | undefined>(undefined);
-  const autoHideRef = useRef(true);
+  const idleModeRef = useRef<ControlsIdle>("hide");
   const revealRef = useRef<(source: string) => void>(() => {});
   const exitRef = useRef<(source: string) => void>(() => {});
   const [paused, setPaused] = useState(false);
@@ -443,12 +445,12 @@ export function TrailerPlayer() {
   }, [clips.length]);
 
   useEffect(() => {
-    autoHideRef.current = settings?.autoHideControls ?? true;
-    if (!autoHideRef.current) {
+    idleModeRef.current = settings?.controlsIdle ?? "hide";
+    if (idleModeRef.current === "show") {
       barVisibleRef.current = true;
       setBarVisible(true);
     }
-  }, [settings?.autoHideControls]);
+  }, [settings?.controlsIdle]);
 
   // Show the bar and restart its hide timer.
   revealRef.current = (source: string) => {
@@ -458,7 +460,7 @@ export function TrailerPlayer() {
       setBarVisible(true);
       logEvent("DEBUG", "player controls shown", { source });
     }
-    if (autoHideRef.current) {
+    if (idleModeRef.current !== "show") {
       hideTimerRef.current = window.setTimeout(() => {
         barVisibleRef.current = false;
         setBarVisible(false);
@@ -614,6 +616,7 @@ export function TrailerPlayer() {
   }, [current, clips.length, settings]);
 
   const showControls = clips.length > 0;
+  const idleMode: ControlsIdle = settings?.controlsIdle ?? "hide";
   const showStore = !!settings?.showStoreLink && !!current;
   const controlsPos = isControlsPosition(settings?.controlsPosition) ? settings!.controlsPosition : "bottom-right";
 
@@ -789,7 +792,7 @@ export function TrailerPlayer() {
           style={{
             position: "absolute",
             ...barOffsets(controlsPos),
-            opacity: barVisible ? 1 : 0,
+            opacity: barVisible ? 1 : idleOpacity(idleMode),
             transition: "opacity 200ms ease",
             display: "flex",
             gap: 6,

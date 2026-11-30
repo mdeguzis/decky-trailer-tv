@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   TITLE_MAX_CHARS,
+  idleOpacity,
   barOffsets,
   debugOverlayTop,
   isControlsPosition,
@@ -54,5 +55,14 @@ describe("layout", () => {
   it("validates stored positions", () => {
     expect(isControlsPosition("top-right")).toBe(true);
     expect(isControlsPosition("middle")).toBe(false);
+  });
+});
+
+describe("idleOpacity", () => {
+  it("hides, fades or keeps the bar", () => {
+    expect(idleOpacity("hide")).toBe(0);
+    expect(idleOpacity("fade")).toBeGreaterThan(0);
+    expect(idleOpacity("fade")).toBeLessThan(1);
+    expect(idleOpacity("show")).toBe(1);
   });
 });

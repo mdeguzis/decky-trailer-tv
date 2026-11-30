@@ -13,7 +13,12 @@ import { isGameRunning } from "../lib/steamPower";
 import type { Settings, TrailerSource } from "../lib/types";
 import { setPendingSettingsTab } from "../lib/settingsNav";
 import { SteamScreensaverNotice } from "./SteamScreensaverNotice";
-import { CONTROLS_POSITION_OPTIONS, type ControlsPosition } from "../lib/playerLayout";
+import {
+  CONTROLS_IDLE_OPTIONS,
+  CONTROLS_POSITION_OPTIONS,
+  type ControlsIdle,
+  type ControlsPosition,
+} from "../lib/playerLayout";
 import { showTagPicker } from "./TagPickerModal";
 import { RestartNeededRow } from "./RestartNeededRow";
 import { SOURCE_OPTIONS } from "../lib/sources";
@@ -163,11 +168,12 @@ export function QamPanel() {
         </ButtonItem>
       </PanelSectionRow>
       <PanelSectionRow>
-        <ToggleField
-          label="Auto-hide player controls"
-          description="The player's buttons stay hidden until you press the D-pad, then fade out again. Off keeps them on screen. B closes the screensaver."
-          checked={settings.autoHideControls ?? true}
-          onChange={(v) => void update({ autoHideControls: v })}
+        <DropdownItem
+          label="Player controls when idle"
+          description="The D-pad or A brings the player's buttons up; after a few seconds they hide, fade, or stay. B closes the screensaver."
+          rgOptions={CONTROLS_IDLE_OPTIONS}
+          selectedOption={settings.controlsIdle ?? "hide"}
+          onChange={(o) => void update({ controlsIdle: o.data as ControlsIdle })}
         />
       </PanelSectionRow>
       <PanelSectionRow>

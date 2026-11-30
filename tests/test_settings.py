@@ -48,11 +48,19 @@ def test_load_lifts_a_legacy_short_custom_idle(tmp_path):
     assert load_settings(path)["customIdleSeconds"] == 300
 
 
-def test_auto_hide_controls_defaults_on_and_persists(tmp_path):
+def test_controls_idle_defaults_to_hide_and_validates(tmp_path):
     path = tmp_path / "settings.json"
-    assert load_settings(path)["autoHideControls"] is True
-    save_settings(path, {"autoHideControls": False})
-    assert load_settings(path)["autoHideControls"] is False
+    assert load_settings(path)["controlsIdle"] == "hide"
+    assert save_settings(path, {"controlsIdle": "fade"})["controlsIdle"] == "fade"
+    assert save_settings(path, {"controlsIdle": "blink"})["controlsIdle"] == "hide"
+
+
+def test_auto_hide_off_migrates_to_show(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text('{"autoHideControls": false}')
+    assert load_settings(path)["controlsIdle"] == "show"
+    path.write_text('{"autoHideControls": true}')
+    assert load_settings(path)["controlsIdle"] == "hide"
 
 
 def test_retired_show_player_controls_key_is_dropped(tmp_path):

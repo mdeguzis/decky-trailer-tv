@@ -15,6 +15,19 @@ const BAR_HEIGHT = 48; // 32px buttons + 2 x 6px padding + border, rounded up
 // the player; on the Deck it covered half the bar at top: 24 (2026-11-29).
 const TOP = 56;
 
+export type ControlsIdle = "hide" | "fade" | "show";
+
+export const CONTROLS_IDLE_OPTIONS: { data: ControlsIdle; label: string }[] = [
+  { data: "hide", label: "Hide" },
+  { data: "fade", label: "Fade" },
+  { data: "show", label: "Stay visible" },
+];
+
+/** Opacity of the bar while idle (it is fully opaque once revealed). */
+export function idleOpacity(mode: ControlsIdle): number {
+  return mode === "show" ? 1 : mode === "fade" ? 0.3 : 0;
+}
+
 export function isControlsPosition(v: unknown): v is ControlsPosition {
   return v === "bottom-right" || v === "top-left" || v === "top-right";
 }
