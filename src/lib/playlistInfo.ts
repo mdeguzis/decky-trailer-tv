@@ -80,6 +80,7 @@ export function preloadLines(rows: PreloadRow[] | undefined): string[] {
       case "skipped":
       case "waiting":
       case "off":
+      case "not preloaded":
         return `${name}: ${r.state}${r.reason ? ` (${r.reason})` : ""}${plays}`;
       default:
         return `${name}: ${r.state}${plays}`;

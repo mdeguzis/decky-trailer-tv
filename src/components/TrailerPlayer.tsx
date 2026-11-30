@@ -371,8 +371,8 @@ export function TrailerPlayer() {
     };
   }, [settings, strategy]);
 
-  // Debug info: every 2s while the playlist or a preload is building so the
-  // counts visibly move, every 10s once everything is settled.
+  // Debug info every 2s. Builds take ~5s, so a slower settled rate missed
+  // them entirely (Deck, 2026-11-29); the call is in-memory and cheap.
   useEffect(() => {
     if (!settings?.showPlaylistInfo) return;
     let cancelled = false;
@@ -382,8 +382,7 @@ export function TrailerPlayer() {
         .then((info) => {
           if (cancelled) return;
           setPlaylistInfo(info);
-          const busy = info.building || (info.preload ?? []).some((r) => r.state === "loading" || r.state === "queued");
-          timer = window.setTimeout(load, busy ? 2000 : 10000);
+          timer = window.setTimeout(load, 2000);
         })
         .catch((e) => {
           logEvent("WARNING", "get_playlist_info failed", { error: String(e) });

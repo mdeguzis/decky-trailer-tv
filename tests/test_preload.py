@@ -131,3 +131,17 @@ def test_playlist_info_reports_progress_cache_and_preloads(tmp_path, monkeypatch
     assert info["cache"]["list_age_s"] == 7200 and info["cache"]["list_from_cache"] is True
     assert info["preload"][0]["source"] == "wishlist" and info["preload"][0]["uses"] == 5
     assert {p["source"] for p in info["preload"]} == set(main.PRELOAD_SOURCES)
+
+
+def test_preload_rows_follow_the_live_source(tmp_path, monkeypatch):
+    main, plugin, _ = _plugin(tmp_path, monkeypatch, {"source": "wishlist"})
+    plugin._preload_status = {
+        "foryou": {"state": "playing"},
+        "wishlist": {"state": "ready", "clips": 35, "candidates": 1077},
+        "latest": {"state": "ready", "clips": 27, "candidates": 56},
+    }
+    plugin._preloaded = {"latest": {"clips": [], "foryou": {}}}
+    rows = {r["source"]: r for r in asyncio.run(plugin.get_playlist_info())["preload"]}
+    assert rows["wishlist"]["state"] == "playing"
+    assert rows["foryou"]["state"] == "not preloaded"
+    assert rows["latest"]["state"] == "ready"

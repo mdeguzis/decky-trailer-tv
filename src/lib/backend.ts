@@ -38,7 +38,17 @@ export interface PlaylistInfo {
 export interface PreloadRow {
   source: string;
   uses: number;
-  state: "not started" | "queued" | "loading" | "ready" | "failed" | "skipped" | "waiting" | "playing" | "off";
+  state:
+    | "not started"
+    | "not preloaded"
+    | "queued"
+    | "loading"
+    | "ready"
+    | "failed"
+    | "skipped"
+    | "waiting"
+    | "playing"
+    | "off";
   clips?: number;
   candidates?: number;
   reason?: string;

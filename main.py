@@ -290,6 +290,22 @@ class Plugin:
         except OSError as exc:
             decky.logger.warning("source usage: write failed | err=%s", exc)
 
+    def _preload_row(self, mode: str, settings: dict[str, Any]) -> dict[str, Any]:
+        """One preload row, with "playing" worked out from the live source.
+
+        A stored "playing" goes stale the moment the source changes, and a
+        preload that seeded the current playlist is used up, so the playing
+        source is decided here rather than stored.
+        """
+        row: dict[str, Any] = {"source": mode, "uses": self._usage.get(mode, 0)}
+        if str(settings.get("source", "popular")) == mode:
+            return {**row, "state": "playing", "reason": "current playlist"}
+        status = dict(self._preload_status.get(mode, {"state": "not started"}))
+        key = source_key({**settings, "source": mode})
+        if status.get("state") == "playing" or (status.get("state") == "ready" and key not in self._preloaded):
+            status = {"state": "not preloaded", "reason": "used or left; preloads again next start"}
+        return {**row, **status}
+
     def _set_preload_status(self, mode: str, state: str, **extra: Any) -> None:
         self._preload_status[mode] = {"state": state, "at": time.time(), **extra}
 
@@ -386,10 +402,7 @@ class Plugin:
                 "tags_cached": len(self._tags_cache),
                 "preloaded_sources": len(self._preloaded),
             },
-            "preload": [
-                {"source": m, "uses": self._usage.get(m, 0), **self._preload_status.get(m, {"state": "not started"})}
-                for m in order_by_usage(PRELOAD_SOURCES, self._usage)
-            ],
+            "preload": [self._preload_row(m, settings) for m in order_by_usage(PRELOAD_SOURCES, self._usage)],
             "building": self._playlist_building,
             "built_at": self._playlist_built_at,
             "from_cache": self._candidates_from_cache,
