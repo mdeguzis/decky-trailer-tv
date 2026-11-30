@@ -8,6 +8,8 @@ export interface SteamTag { tagid: number; name: string; }
 export const getPopularTags = callable<[], SteamTag[]>("get_popular_tags");
 /** Owned, barely played games for the "For you" source. Returns the stored count. */
 export const setBacklog = callable<[appids: number[]], number>("set_backlog");
+/** The wishlist read from the logged-in store data (works when it is private). */
+export const setWishlist = callable<[appids: number[]], number>("set_wishlist");
 
 export interface PlaylistInfo {
   source: string;

@@ -22,7 +22,8 @@ import {
 import { showTagPicker } from "./TagPickerModal";
 import { RestartNeededRow } from "./RestartNeededRow";
 import { SOURCE_OPTIONS } from "../lib/sources";
-import { sendBacklog } from "../lib/backlog";
+import { sendClientData } from "../lib/backlog";
+import { CLIENT_SOURCES } from "../lib/sources";
 
 const ROUTE = "/trailer-tv";
 const SETTINGS_ROUTE = "/trailer-tv-settings";
@@ -65,7 +66,7 @@ export function QamPanel() {
           onChange={(o) => {
             const next = o.data as TrailerSource;
             // Send the library backlog before the playlist rebuilds for "For you".
-            if (next === "foryou") void sendBacklog("qam source change");
+            if (CLIENT_SOURCES.includes(next)) void sendClientData("qam source change");
             void update({ source: next });
           }}
         />
@@ -88,8 +89,13 @@ export function QamPanel() {
       {settings.source === "foryou" && (
         <PanelSectionRow>
           <div style={{ fontSize: 12, opacity: 0.75 }}>
-            Your Steam wishlist (if it's public) plus games you own and have played under an hour.
+            Your Steam wishlist plus games you own and have played under an hour.
           </div>
+        </PanelSectionRow>
+      )}
+      {settings.source === "wishlist" && (
+        <PanelSectionRow>
+          <div style={{ fontSize: 12, opacity: 0.75 }}>Trailers for the games on your Steam wishlist.</div>
         </PanelSectionRow>
       )}
       <PanelSectionRow>
@@ -174,6 +180,15 @@ export function QamPanel() {
           rgOptions={CONTROLS_IDLE_OPTIONS}
           selectedOption={settings.controlsIdle ?? "hide"}
           onChange={(o) => void update({ controlsIdle: o.data as ControlsIdle })}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <DropdownItem
+          label="Game title when idle"
+          description="Comes back with the controls when you press the D-pad or A."
+          rgOptions={CONTROLS_IDLE_OPTIONS}
+          selectedOption={settings.titleIdle ?? "show"}
+          onChange={(o) => void update({ titleIdle: o.data as ControlsIdle })}
         />
       </PanelSectionRow>
       <PanelSectionRow>

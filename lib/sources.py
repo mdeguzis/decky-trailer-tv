@@ -136,12 +136,54 @@ def parse_wishlist_appids(data: Any) -> list[int]:
     return list(dict.fromkeys(i["appid"] for i in rows))
 
 
+def _wishlist(fetch_json: FetchJson, steamid: str | None, sent: Iterable[int] | None, caller: str) -> list[int]:
+    """The user's wishlist: what the frontend sent, else the public API.
+
+    The frontend reads it from the logged-in store data, which works even for a
+    private wishlist; IWishlistService only sees public ones.
+    """
+    if sent is not None:
+        ids = [int(a) for a in dict.fromkeys(sent) if isinstance(a, int) and a > 0]
+        logger.info("%s: wishlist from the client | count=%d", caller, len(ids))
+        return ids
+    if not steamid:
+        logger.warning("%s: no Steam ID and no wishlist from the client; wishlist skipped", caller)
+        return []
+    try:
+        ids = parse_wishlist_appids(fetch_json(WISHLIST_URL.format(steamid=steamid)))
+    except Exception as exc:  # noqa: BLE001 - callers decide whether empty is fatal
+        logger.warning("%s: public wishlist fetch failed | err=%s", caller, exc)
+        return []
+    if not ids:
+        logger.info("%s: public wishlist empty or private", caller)
+    return ids
+
+
+def wishlist_appids(
+    fetch_json: FetchJson,
+    steamid: str | None,
+    wishlist: Iterable[int] | None = None,
+    rng: random.Random | None = None,
+    origins: dict[int, str] | None = None,
+) -> list[int]:
+    """Just the user's wishlist, shuffled."""
+    rng = rng or random.Random()
+    ids = _wishlist(fetch_json, steamid, wishlist, "wishlist_appids")
+    rng.shuffle(ids)
+    if origins is not None:
+        for a in ids:
+            origins[a] = "wishlist"
+        origins[-1] = f"{len(ids)},0"
+    return ids
+
+
 def foryou_appids(
     fetch_json: FetchJson,
     steamid: str | None,
     backlog: Iterable[int],
     rng: random.Random | None = None,
     origins: dict[int, str] | None = None,
+    wishlist: Iterable[int] | None = None,
 ) -> list[int]:
     """Wishlist + library backlog, interleaved so neither drowns the other.
 
@@ -152,20 +194,11 @@ def foryou_appids(
     counts for the debug overlay.
     """
     rng = rng or random.Random()
-    wishlist: list[int] = []
-    if steamid:
-        try:
-            wishlist = parse_wishlist_appids(fetch_json(WISHLIST_URL.format(steamid=steamid)))
-        except Exception as exc:  # noqa: BLE001 - optional half of the source
-            logger.warning("foryou_appids: wishlist fetch failed, using backlog only | err=%s", exc)
-        if not wishlist:
-            logger.info("foryou_appids: wishlist empty or private | steamid_set=True")
-    else:
-        logger.warning("foryou_appids: no Steam ID found, wishlist skipped")
+    wished = _wishlist(fetch_json, steamid, wishlist, "foryou_appids")
 
     owned = [int(a) for a in dict.fromkeys(backlog) if isinstance(a, int) and a > 0]
     rng.shuffle(owned)
-    wish = list(wishlist)
+    wish = list(wished)
     rng.shuffle(wish)
 
     out: list[int] = []

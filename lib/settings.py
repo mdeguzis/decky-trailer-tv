@@ -18,6 +18,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "showPlaylistInfo": False,  # debug: source/tags/origin line under the trailer title
     "preloadPlaylists": True,   # load a small first batch of every source at startup
     "controlsIdle": "hide",  # player bar when idle: hide | fade | show
+    "titleIdle": "show",  # game title when idle: hide | fade | show
     "showStoreLink": False,  # store button on the player for the trailer playing
     "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
 }
@@ -82,6 +83,8 @@ def load_settings(path: Path) -> dict[str, Any]:
         merged["controlsIdle"] = "show"
     if merged["controlsIdle"] not in CONTROLS_IDLE_MODES:
         merged["controlsIdle"] = "hide"
+    if merged["titleIdle"] not in CONTROLS_IDLE_MODES:
+        merged["titleIdle"] = "show"
     return merged
 
 
@@ -97,5 +100,7 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
         current["controlsPosition"] = "bottom-right"
     if current["controlsIdle"] not in CONTROLS_IDLE_MODES:
         current["controlsIdle"] = "hide"
+    if current["titleIdle"] not in CONTROLS_IDLE_MODES:
+        current["titleIdle"] = "show"
     Path(path).write_text(json.dumps(current, separators=(",", ":")))
     return current

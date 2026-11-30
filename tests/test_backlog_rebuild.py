@@ -63,3 +63,12 @@ def test_appid_cache_keeps_origins(tmp_path, monkeypatch):
     plugin._save_appid_cache("tags-1667", [1, 2], {1: "tag:1667", 2: "tag:1667"})
     assert plugin._load_appid_cache("tags-1667") == [1, 2]
     assert plugin._cached_origins == {1: "tag:1667", 2: "tag:1667"}
+
+
+def test_set_wishlist_rebuilds_a_wishlist_playlist(tmp_path, monkeypatch):
+    plugin, calls = _plugin(tmp_path, monkeypatch, "wishlist")
+    assert asyncio.run(plugin.set_wishlist([7, 7, 8])) == 2
+    assert plugin._wishlist == [7, 8]
+    assert calls == ["refresh"]
+    asyncio.run(plugin.set_wishlist([7, 8]))  # unchanged: no second rebuild
+    assert calls == ["refresh"]

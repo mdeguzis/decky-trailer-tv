@@ -12,7 +12,8 @@ import type { TrailerClip, TrailerSource } from "../../lib/types";
 import { openStorePage } from "../../lib/steamStore";
 import { TrailerListView } from "./TrailerListView";
 import { SOURCE_OPTIONS } from "../../lib/sources";
-import { sendBacklog } from "../../lib/backlog";
+import { sendClientData } from "../../lib/backlog";
+import { CLIENT_SOURCES } from "../../lib/sources";
 import { showTagPicker } from "../TagPickerModal";
 
 
@@ -68,7 +69,7 @@ export function PlaylistTab() {
     if (next === source) return;
     setSource(next);
     logEvent("INFO", "playlist tab: source changed", { source: next });
-    if (next === "foryou") await sendBacklog("playlist tab source change");
+    if (CLIENT_SOURCES.includes(next)) await sendClientData("playlist tab source change");
     await setSettings({ source: next });
     await refreshPlaylist();
   };

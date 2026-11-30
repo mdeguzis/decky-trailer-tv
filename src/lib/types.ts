@@ -1,4 +1,4 @@
-export type TrailerSource = "latest" | "popular" | "trending" | "random" | "tags" | "foryou";
+export type TrailerSource = "latest" | "popular" | "trending" | "random" | "tags" | "foryou" | "wishlist";
 
 export type UpdateChannel = "release" | "pre-release" | "developer";
 
@@ -31,6 +31,8 @@ export interface Settings {
   preloadPlaylists: boolean;
   /** Player bar when idle: hide it, fade it to ~30%, or keep it shown. */
   controlsIdle: "hide" | "fade" | "show";
+  /** Game title when idle; same modes as the controls, shown by default. */
+  titleIdle: "hide" | "fade" | "show";
   /** Green store button on the player that opens the playing game's store page. */
   showStoreLink: boolean;
   /** Where the player's control bar sits. */

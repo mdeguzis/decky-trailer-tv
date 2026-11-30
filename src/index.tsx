@@ -6,7 +6,7 @@ import { QamPanel } from "./components/QamPanel";
 import { SettingsPage } from "./components/SettingsPage";
 import { getSettings, getDimSettings, logEvent } from "./lib/backend";
 import { steamScreensaverState, type SteamScreensaverState } from "./lib/steamScreensaver";
-import { sendBacklog } from "./lib/backlog";
+import { sendClientData } from "./lib/backlog";
 import { startSteamSpy } from "./lib/steamSpy";
 import {
   startPowerTracking,
@@ -325,8 +325,10 @@ export default definePlugin(() => {
   let stopSpy: (() => void) | undefined;
   void getSettings().then((s) => {
     if (s.debug) stopSpy = startSteamSpy();
-    // "For you" needs the library backlog; the backend rebuilds when it lands.
-    if (s.source === "foryou") void sendBacklog("plugin mount");
+    // For you and Wishlist need the backlog / wishlist only the client can
+    // read; send them now so they build (or preload) with it. The backend
+    // rebuilds when they land.
+    void sendClientData("plugin mount");
   });
 
   return {

@@ -207,3 +207,33 @@ def test_foryou_records_wishlist_vs_backlog_and_counts():
     assert counts == "2,2"
     assert origins[1] == "wishlist" and origins[6] == "backlog"
     assert origins[5] in ("wishlist", "backlog")  # in both lists; first pool to reach it wins
+
+
+def test_wishlist_source_prefers_the_client_list_and_skips_the_api():
+    def fetch(url):
+        raise AssertionError("public API must not be called when the client sent the wishlist")
+
+    origins = {}
+    out = get_candidate_appids(fetch, "wishlist", steamid="765", wishlist=[5, 6, 5, -1], origins=origins)
+    assert sorted(out) == [5, 6]
+    assert origins.pop(-1) == "2,0"
+    assert origins == {5: "wishlist", 6: "wishlist"}
+
+
+def test_wishlist_source_falls_back_to_the_public_api():
+    out = get_candidate_appids(
+        lambda u: {"response": {"items": [{"appid": 9}, {"appid": 8}]}}, "wishlist", steamid="765",
+    )
+    assert sorted(out) == [8, 9]
+
+
+def test_wishlist_source_with_nothing_is_empty():
+    assert get_candidate_appids(lambda u: {"response": {}}, "wishlist", steamid=None) == []
+
+
+def test_foryou_uses_the_client_wishlist_too():
+    def fetch(url):
+        raise AssertionError("no API call expected")
+
+    out = foryou_appids(fetch, "765", [3], rng=random.Random(0), wishlist=[1, 2])
+    assert sorted(out) == [1, 2, 3]

@@ -168,6 +168,7 @@ export function TrailerPlayer() {
   const barVisibleRef = useRef(false);
   const hideTimerRef = useRef<number | undefined>(undefined);
   const idleModeRef = useRef<ControlsIdle>("hide");
+  const titleIdleRef = useRef<ControlsIdle>("show");
   const revealRef = useRef<(source: string) => void>(() => {});
   const exitRef = useRef<(source: string) => void>(() => {});
   const [paused, setPaused] = useState(false);
@@ -461,11 +462,13 @@ export function TrailerPlayer() {
 
   useEffect(() => {
     idleModeRef.current = settings?.controlsIdle ?? "hide";
-    if (idleModeRef.current === "show") {
+    titleIdleRef.current = settings?.titleIdle ?? "show";
+    // Only when neither fades or hides is there nothing to time out.
+    if (idleModeRef.current === "show" && titleIdleRef.current === "show") {
       barVisibleRef.current = true;
       setBarVisible(true);
     }
-  }, [settings?.controlsIdle]);
+  }, [settings?.controlsIdle, settings?.titleIdle]);
 
   // Show the bar and restart its hide timer.
   revealRef.current = (source: string) => {
@@ -475,7 +478,7 @@ export function TrailerPlayer() {
       setBarVisible(true);
       logEvent("DEBUG", "player controls shown", { source });
     }
-    if (idleModeRef.current !== "show") {
+    if (idleModeRef.current !== "show" || titleIdleRef.current !== "show") {
       hideTimerRef.current = window.setTimeout(() => {
         barVisibleRef.current = false;
         setBarVisible(false);
@@ -498,7 +501,9 @@ export function TrailerPlayer() {
   // A button pressed while the bar is hidden only reveals it, so A can never
   // fire a hidden Store button by accident.
   const act = (fn: () => void) => () => {
-    const wasVisible = barVisibleRef.current;
+    // The bar is on screen when revealed, or always in "Stay visible" mode
+    // (the title may still be on a timer).
+    const wasVisible = barVisibleRef.current || idleModeRef.current === "show";
     revealRef.current("button");
     if (wasVisible) fn();
   };
@@ -632,6 +637,7 @@ export function TrailerPlayer() {
 
   const showControls = clips.length > 0;
   const idleMode: ControlsIdle = settings?.controlsIdle ?? "hide";
+  const titleIdle: ControlsIdle = settings?.titleIdle ?? "show";
   const showStore = !!settings?.showStoreLink && !!current;
   const controlsPos = isControlsPosition(settings?.controlsPosition) ? settings!.controlsPosition : "bottom-right";
 
@@ -747,6 +753,8 @@ export function TrailerPlayer() {
             fontSize: 30,
             fontWeight: 700,
             maxWidth: titleMaxWidth(controlsPos, showControls || showStore),
+            opacity: barVisible ? 1 : idleOpacity(titleIdle),
+            transition: "opacity 200ms ease",
           }}
         >
           <div

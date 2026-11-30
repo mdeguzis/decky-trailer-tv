@@ -32,6 +32,7 @@ describe("SOURCE_OPTIONS", () => {
     const ids = SOURCE_OPTIONS.map((o) => o.data);
     expect(ids).toContain("tags");
     expect(ids).toContain("foryou");
+    expect(ids).toContain("wishlist");
     expect(new Set(ids).size).toBe(ids.length);
   });
 });

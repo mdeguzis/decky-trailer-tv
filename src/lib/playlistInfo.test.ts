@@ -72,3 +72,13 @@ describe("waitingText", () => {
     expect(w.detail).toContain("Tags");
   });
 });
+
+describe("wishlist source labels", () => {
+  it("names the wishlist and its size", () => {
+    const wl = info({ source: "wishlist", tags: [], foryou: { wishlist: 1078, backlog: 0 } });
+    expect(playlistInfoLines(wl, clip("wishlist"), 0, 78)[0]).toBe("Wishlist (1078 games) | 78/99 loaded");
+    expect(waitingText("wishlist", false, { building: true, count: 0, total: 0 })).toEqual({
+      spinner: true, title: "Building your wishlist playlist...", detail: "Reading your wishlist",
+    });
+  });
+});

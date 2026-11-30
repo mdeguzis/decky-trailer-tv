@@ -27,6 +27,8 @@ export function playlistInfoLines(
   let summary = sourceLabel(info.source);
   if (info.source === "tags") {
     summary += info.tags.length ? `: ${info.tags.map((t) => t.name).join(", ")}` : ": no tags picked";
+  } else if (info.source === "wishlist") {
+    summary += ` (${info.foryou.wishlist ?? 0} games)`;
   } else if (info.source === "foryou") {
     const w = info.foryou.wishlist ?? 0;
     const b = info.foryou.backlog ?? 0;
@@ -48,7 +50,14 @@ export function waitingText(
   status: { building: boolean; count: number; total: number } | null,
 ): { spinner: boolean; title: string; detail: string | null } {
   const label = source ? sourceLabel(source) : "";
-  const what = source === "foryou" ? "your For you playlist" : source === "tags" ? "trailers for your tags" : "trailers";
+  const what =
+    source === "foryou"
+      ? "your For you playlist"
+      : source === "wishlist"
+        ? "your wishlist playlist"
+        : source === "tags"
+          ? "trailers for your tags"
+          : "trailers";
   if (loading || !status) return { spinner: true, title: "Loading trailers...", detail: null };
   if (status.building) {
     const detail =
@@ -56,6 +65,8 @@ export function waitingText(
         ? `${status.count} of ${status.total} games checked so far`
         : source === "foryou"
           ? "Reading your wishlist and library"
+          : source === "wishlist"
+            ? "Reading your wishlist"
           : "Finding games";
     return { spinner: true, title: `Building ${what}...`, detail };
   }

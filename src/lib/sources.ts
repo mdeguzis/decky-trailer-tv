@@ -10,7 +10,11 @@ export const SOURCE_OPTIONS: { data: TrailerSource; label: string }[] = [
   { data: "random", label: "Random" },
   { data: "tags", label: "Tags" },
   { data: "foryou", label: "For you" },
+  { data: "wishlist", label: "Wishlist" },
 ];
+
+/** Sources built from client data (library backlog, wishlist) the frontend sends. */
+export const CLIENT_SOURCES: TrailerSource[] = ["foryou", "wishlist"];
 
 export const MAX_TAGS = 10;
 
