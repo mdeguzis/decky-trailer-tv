@@ -60,3 +60,10 @@ def test_show_store_link_defaults_off_and_persists(tmp_path):
     assert load_settings(path)["showStoreLink"] is False
     save_settings(path, {"showStoreLink": True})
     assert load_settings(path)["showStoreLink"] is True
+
+
+def test_controls_position_defaults_and_rejects_junk(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["controlsPosition"] == "bottom-right"
+    assert save_settings(path, {"controlsPosition": "top-left"})["controlsPosition"] == "top-left"
+    assert save_settings(path, {"controlsPosition": "middle"})["controlsPosition"] == "bottom-right"

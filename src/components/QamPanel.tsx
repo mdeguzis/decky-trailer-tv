@@ -13,6 +13,7 @@ import { isGameRunning } from "../lib/steamPower";
 import type { Settings, TrailerSource } from "../lib/types";
 import { setPendingSettingsTab } from "../lib/settingsNav";
 import { SteamScreensaverNotice } from "./SteamScreensaverNotice";
+import { CONTROLS_POSITION_OPTIONS, type ControlsPosition } from "../lib/playerLayout";
 import { showTagPicker } from "./TagPickerModal";
 import { RestartNeededRow } from "./RestartNeededRow";
 import { SOURCE_OPTIONS } from "../lib/sources";
@@ -177,6 +178,16 @@ export function QamPanel() {
           onChange={(v) => void update({ showStoreLink: v })}
         />
       </PanelSectionRow>
+      {(settings.showPlayerControls || settings.showStoreLink) && (
+        <PanelSectionRow>
+          <DropdownItem
+            label="Controls position"
+            rgOptions={CONTROLS_POSITION_OPTIONS}
+            selectedOption={settings.controlsPosition ?? "bottom-right"}
+            onChange={(o) => void update({ controlsPosition: o.data as ControlsPosition })}
+          />
+        </PanelSectionRow>
+      )}
     </PanelSection>
   );
 }

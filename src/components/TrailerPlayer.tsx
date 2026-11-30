@@ -3,6 +3,14 @@ import Hls from "hls.js";
 import { DialogButton, Focusable, Navigation } from "@decky/ui";
 import { FaBookmark, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaStepBackward, FaStepForward } from "react-icons/fa";
 import { addToWishlist, isOnWishlist, removeFromWishlist } from "../lib/wishlist";
+import {
+  barOffsets,
+  debugOverlayTop,
+  isControlsPosition,
+  noteOffsets,
+  titleMaxChars,
+  truncateTitle,
+} from "../lib/playerLayout";
 import { openStorePage } from "../lib/steamStore";
 import {
   getPlaylist,
@@ -82,13 +90,13 @@ type ControlId = "prev" | "pause" | "next" | "store" | "wishlist";
 // Steam store's blue wishlist button (btnv6_blue_hoverfade).
 const wishlistButton = (focused: boolean): React.CSSProperties => ({
   minWidth: 0,
-  width: 44,
-  height: 38,
+  width: 38,
+  height: 32,
   padding: 0,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  fontSize: 15,
+  fontSize: 13,
   border: "none",
   borderRadius: 4,
   background: focused ? "linear-gradient(-60deg, #417a9b 5%, #67c1f5 95%)" : "rgba(103, 193, 245, 0.2)",
@@ -101,13 +109,13 @@ const wishlistButton = (focused: boolean): React.CSSProperties => ({
 const STEAM_BLUE = "#1a9fff";
 const iconButton = (focused: boolean): React.CSSProperties => ({
   minWidth: 0,
-  width: 44,
-  height: 38,
+  width: 38,
+  height: 32,
   padding: 0,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  fontSize: 15,
+  fontSize: 13,
   border: "none",
   borderRadius: 4,
   background: focused ? STEAM_BLUE : STEAM.button,
@@ -119,12 +127,12 @@ const iconButton = (focused: boolean): React.CSSProperties => ({
 const storeButton = (focused: boolean): React.CSSProperties => ({
   ...controlButton(false),
   width: "auto",
-  height: 38,
-  padding: "0 12px",
-  fontSize: 14,
+  height: 32,
+  padding: "0 10px",
+  fontSize: 13,
   display: "flex",
   alignItems: "center",
-  gap: 6,
+  gap: 5,
   background: focused
     ? "linear-gradient(to right, #8ed629 5%, #6aa621 95%)"
     : "linear-gradient(to right, #75b022 5%, #588a1b 95%)",
@@ -564,6 +572,7 @@ export function TrailerPlayer() {
 
   const showControls = !!settings?.showPlayerControls && clips.length > 0;
   const showStore = !!settings?.showStoreLink && !!current;
+  const controlsPos = isControlsPosition(settings?.controlsPosition) ? settings!.controlsPosition : "bottom-right";
 
   // Look up the playing game's wishlist state so the bookmark shows filled.
   useEffect(() => {
@@ -648,7 +657,7 @@ export function TrailerPlayer() {
         <div
           style={{
             position: "absolute",
-            top: 16,
+            top: debugOverlayTop(controlsPos, showControls || showStore),
             left: 16,
             padding: "8px 12px",
             background: "rgba(0,0,0,0.6)",
@@ -678,9 +687,12 @@ export function TrailerPlayer() {
             textShadow: "0 2px 10px rgba(0,0,0,0.95)",
             fontSize: 30,
             fontWeight: 700,
+            maxWidth: showControls || showStore ? (controlsPos === "bottom-right" ? "calc(100% - 420px)" : "calc(100% - 80px)") : "calc(100% - 80px)",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
           }}
         >
-          {current.name}
+          {truncateTitle(current.name, titleMaxChars(controlsPos, showControls || showStore))}
           {settings?.showPlaylistInfo &&
             playlistInfoLines(playlistInfo, current, index, clips.length).map((line, i) => (
               <div
@@ -696,8 +708,7 @@ export function TrailerPlayer() {
         <div
           style={{
             position: "absolute",
-            right: 40,
-            bottom: 92,
+            ...noteOffsets(controlsPos),
             maxWidth: 520,
             padding: "10px 16px",
             borderRadius: 6,
@@ -721,11 +732,10 @@ export function TrailerPlayer() {
           onClick={(e: React.MouseEvent) => e.stopPropagation()}
           style={{
             position: "absolute",
-            right: 40,
-            bottom: 36,
+            ...barOffsets(controlsPos),
             display: "flex",
-            gap: 8,
-            padding: 8,
+            gap: 6,
+            padding: 6,
             borderRadius: 6,
             background: STEAM.bar,
             border: `1px solid ${STEAM.barBorder}`,

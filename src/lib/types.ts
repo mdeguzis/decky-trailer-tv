@@ -33,4 +33,6 @@ export interface Settings {
   showPlayerControls: boolean;
   /** Green store button on the player that opens the playing game's store page. */
   showStoreLink: boolean;
+  /** Where the player's control bar sits. */
+  controlsPosition: "bottom-right" | "top-left" | "top-right";
 }

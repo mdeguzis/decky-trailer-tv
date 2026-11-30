@@ -19,7 +19,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "preloadPlaylists": True,   # load a small first batch of every source at startup
     "showPlayerControls": False,  # Prev / Pause / Next on the player; input no longer exits
     "showStoreLink": False,  # store button on the player for the trailer playing
+    "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
 }
+
+CONTROLS_POSITIONS = ("bottom-right", "top-right", "top-left")
 
 MAX_TAGS = 10
 
@@ -71,6 +74,8 @@ def load_settings(path: Path) -> dict[str, Any]:
     # Older versions allowed 15s steps from 15s; lift those to the new minimum.
     merged["customIdleSeconds"] = clamp_custom_idle(merged["customIdleSeconds"])
     merged["tags"] = clean_tags(merged["tags"])
+    if merged["controlsPosition"] not in CONTROLS_POSITIONS:
+        merged["controlsPosition"] = "bottom-right"
     return merged
 
 
@@ -82,5 +87,7 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
             current[key] = partial[key]
     current["customIdleSeconds"] = clamp_custom_idle(current["customIdleSeconds"])
     current["tags"] = clean_tags(current["tags"])
+    if current["controlsPosition"] not in CONTROLS_POSITIONS:
+        current["controlsPosition"] = "bottom-right"
     Path(path).write_text(json.dumps(current, separators=(",", ":")))
     return current
