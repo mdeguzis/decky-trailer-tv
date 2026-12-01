@@ -41,7 +41,7 @@ import {
 } from "../lib/steamPower";
 import type { Settings, TrailerClip } from "../lib/types";
 import { getBuildStatus, getPlaylistInfo, type BuildStatus, type PlaylistInfo } from "../lib/backend";
-import { playlistInfoLines, preloadLines, reviewText, waitingText } from "../lib/playlistInfo";
+import { playlistInfoLines, preloadLines, reviewText, upNextLines, waitingText } from "../lib/playlistInfo";
 
 // While there is nothing to play, check for new clips every second so a fresh
 // build (For you, a new tag pick) starts within ~1s of its first batch instead
@@ -981,6 +981,32 @@ export function TrailerPlayer() {
           ))}
         </div>
       )}
+      {settings?.showUpNext && showControls && (
+        // Up next + playlist position, just inside the control bar (above it
+        // at the bottom, below it at the top). Shows and hides with the bar.
+        <div
+          style={{
+            position: "absolute",
+            ...noteOffsets(controlsPos),
+            textAlign: controlsPos === "top-left" ? "left" : "right",
+            opacity: barVisible ? 1 : idleOpacity(idleMode),
+            transition: "opacity 200ms ease",
+            color: "#66c0f4",
+            fontSize: reviewFontSize(settings.reviewRatingSize),
+            fontWeight: 600,
+            lineHeight: 1.3,
+            textShadow: INFO_OUTLINE,
+            pointerEvents: "none",
+          }}
+        >
+          {upNextLines(
+            clips.map((c) => c.name),
+            index,
+          ).map((line, i) => (
+            <div key={i}>{line}</div>
+          ))}
+        </div>
+      )}
       {wishlistNote && (
         <div
           style={{
@@ -1080,6 +1106,10 @@ export function TrailerPlayer() {
             // Like Steam's video player: with the controls up, B puts them
             // away first and a second B closes the screensaver.
             if (barVisibleRef.current) {
+              // Steam's controller signal for this same press would bring the
+              // bar straight back (so it took two quick B presses); mark it quiet.
+              quietInputAtRef.current = Date.now();
+              window.clearTimeout(softRevealTimerRef.current);
               window.clearTimeout(hideTimerRef.current);
               barVisibleRef.current = false;
               setBarVisible(false);
