@@ -35,7 +35,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "contentSource": "default",
     "showStoreLink": False,  # store button on the player for the trailer playing
     "showReviewRating": False,  # Steam's overall review rating under the title
-    "reviewRatingSize": "medium",  # small | medium | large
+    "reviewRatingSize": "medium",  # small | medium | large; also sizes the up next text
+    "showUpNext": False,  # "Up next" + playlist position above the player controls
     "buttonShortcuts": False,  # L1/L2 prev, R1/R2 next, X pause (X exits when off)
     "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
 }
@@ -120,6 +121,7 @@ def load_settings(path: Path) -> dict[str, Any]:
     merged["blockAdultTags"] = bool(merged["blockAdultTags"])
     merged["buttonShortcuts"] = bool(merged["buttonShortcuts"])
     merged["showReviewRating"] = bool(merged["showReviewRating"])
+    merged["showUpNext"] = bool(merged["showUpNext"])
     if merged["reviewRatingSize"] not in TEXT_SIZES:
         merged["reviewRatingSize"] = "medium"
     merged["contentFromSteamDone"] = bool(merged["contentFromSteamDone"])
@@ -148,6 +150,7 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
     current["blockAdultTags"] = bool(current["blockAdultTags"])
     current["buttonShortcuts"] = bool(current["buttonShortcuts"])
     current["showReviewRating"] = bool(current["showReviewRating"])
+    current["showUpNext"] = bool(current["showUpNext"])
     if current["reviewRatingSize"] not in TEXT_SIZES:
         current["reviewRatingSize"] = "medium"
     if current["contentSource"] not in ("default", "steam", "user"):

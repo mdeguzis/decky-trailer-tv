@@ -123,3 +123,9 @@ def test_review_rating_size_defaults_to_medium_and_rejects_junk(tmp_path):
     assert load_settings(path)["reviewRatingSize"] == "medium"
     assert save_settings(path, {"reviewRatingSize": "large"})["reviewRatingSize"] == "large"
     assert save_settings(path, {"reviewRatingSize": "huge"})["reviewRatingSize"] == "medium"
+
+
+def test_show_up_next_off_by_default_and_saved(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["showUpNext"] is False
+    assert save_settings(path, {"showUpNext": "yes"})["showUpNext"] is True

@@ -53,6 +53,7 @@ export interface Settings {
   buttonShortcuts: boolean;
   showReviewRating: boolean;
   reviewRatingSize: TextSize;
+  showUpNext: boolean;
   /** Where the player's control bar sits. */
   controlsPosition: "bottom-right" | "top-left" | "top-right";
 }

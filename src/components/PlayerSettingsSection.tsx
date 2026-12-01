@@ -62,10 +62,19 @@ export function PlayerSettingsSection() {
           onChange={(v) => void update({ showReviewRating: v })}
         />
       </PanelSectionRow>
-      {settings.showReviewRating && (
+      <PanelSectionRow>
+        <ToggleField
+          label="Show up next"
+          description="The next game and where you are in the playlist, like 4/67, above the player controls."
+          checked={settings.showUpNext}
+          onChange={(v) => void update({ showUpNext: v })}
+        />
+      </PanelSectionRow>
+      {(settings.showReviewRating || settings.showUpNext) && (
         <PanelSectionRow>
           <DropdownItem
-            label="Review rating size"
+            label="Info text size"
+            description="Size of the blue review rating and up next text."
             rgOptions={TEXT_SIZE_OPTIONS}
             selectedOption={settings.reviewRatingSize ?? "medium"}
             onChange={(o) => void update({ reviewRatingSize: o.data as TextSize })}

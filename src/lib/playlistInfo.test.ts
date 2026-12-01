@@ -132,3 +132,23 @@ describe("reviewText", () => {
     expect(reviewText({ label: "Mixed", percent: null })).toBe("Mixed");
   });
 });
+
+import { UP_NEXT_MAX_CHARS, upNextLines } from "./playlistInfo";
+
+describe("upNextLines", () => {
+  it("names the next game and the position", () => {
+    expect(upNextLines(["A", "B", "C"], 0)).toEqual(["Up next: B", "1/3"]);
+  });
+  it("wraps from the last clip to the first", () => {
+    expect(upNextLines(["A", "B", "C"], 2)).toEqual(["Up next: A", "3/3"]);
+  });
+  it("shows only the position with one clip, nothing with none", () => {
+    expect(upNextLines(["A"], 0)).toEqual(["1/1"]);
+    expect(upNextLines([], 0)).toEqual([]);
+  });
+  it("cuts long names", () => {
+    const line = upNextLines(["A", "x".repeat(80)], 0)[0];
+    expect(line.endsWith("...")).toBe(true);
+    expect(line.length).toBeLessThanOrEqual("Up next: ".length + UP_NEXT_MAX_CHARS);
+  });
+});

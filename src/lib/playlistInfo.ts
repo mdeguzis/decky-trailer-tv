@@ -126,3 +126,22 @@ export function waitingText(
 export function reviewText(review: { label: string; percent: number | null }): string {
   return review.percent === null ? review.label : `${review.label} (${review.percent}%)`;
 }
+
+/** Longest game name the "Up next" line shows before cutting it with "...". */
+export const UP_NEXT_MAX_CHARS = 48;
+
+/**
+ * The "Up next" lines over the player controls: the next game's name and the
+ * playing trailer's position ("4/67"). No "Up next" line with fewer than two
+ * clips, nothing at all with none.
+ */
+export function upNextLines(names: string[], index: number): string[] {
+  const total = names.length;
+  if (total === 0) return [];
+  const at = ((index % total) + total) % total;
+  const position = `${at + 1}/${total}`;
+  if (total < 2) return [position];
+  const next = names[(at + 1) % total].trim();
+  const cut = next.length > UP_NEXT_MAX_CHARS ? `${next.slice(0, UP_NEXT_MAX_CHARS - 3).trimEnd()}...` : next;
+  return [`Up next: ${cut}`, position];
+}
