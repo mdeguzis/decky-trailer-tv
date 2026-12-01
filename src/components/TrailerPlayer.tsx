@@ -15,7 +15,7 @@ import {
   truncateTitle,
 } from "../lib/playerLayout";
 import { openStorePage } from "../lib/steamStore";
-import { shortcutAction } from "../lib/playerButtons";
+import { CONTROLLER_REVEAL_DELAY_MS, isQuietInput, shortcutAction } from "../lib/playerButtons";
 import { VOLUME_POPUP_MS, clampVolume, stepVolume } from "../lib/volume";
 import {
   getPlaylist,
@@ -52,6 +52,11 @@ const BUILDING_POLL_MS = 2000;
 
 // Spinner keyframes, injected once.
 const SPINNER_CSS = "@keyframes ttv-spin { to { transform: rotate(360deg); } }";
+// Hotkey feedback: a tape-deck style icon in the bottom right that fades out.
+const HOTKEY_FLASH_MS = 900;
+const HOTKEY_FLASH_CSS =
+  "@keyframes ttv-flash { 0% { opacity: 0; transform: scale(0.85); } 15% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }";
+type HotkeyIcon = "prev" | "next" | "pause" | "play";
 
 const UINPUT_NUDGE_MS = 5000;
 
@@ -208,8 +213,11 @@ export function TrailerPlayer() {
   const volumePopupTimerRef = useRef<number | undefined>(undefined);
   const volumeSaveTimerRef = useRef<number | undefined>(undefined);
   const [focusedControl, setFocusedControl] = useState<ControlId | null>(null);
-  const focusedControlRef = useRef<ControlId | null>(null);
-  focusedControlRef.current = focusedControl;
+  // Last hotkey or D-pad volume press; Steam's controller activity signal
+  // that comes with it must not bring the bar up.
+  const quietInputAtRef = useRef<number | null>(null);
+  const [hotkeyFlash, setHotkeyFlash] = useState<{ icon: HotkeyIcon; key: number } | null>(null);
+  const hotkeyFlashTimerRef = useRef<number | undefined>(undefined);
   // Wishlist state of the playing game: null = unknown, and a short notice.
   const [wishlisted, setWishlisted] = useState<boolean | null>(null);
   const [wishlistNote, setWishlistNote] = useState<string | null>(null);
@@ -233,10 +241,21 @@ export function TrailerPlayer() {
   // bar's Focusable handlers.
   useEffect(() => {
     const armAt = Date.now() + INPUT_GRACE_MS;
+    let controllerRevealTimer: number | undefined;
     const onReveal = (source: string) => {
       // Ignore our own injected uinput nudge (the "input TT ignores").
       if (Date.now() < armAt || exitSuppressed()) return;
-      revealRef.current(source);
+      if (source !== "controller") {
+        revealRef.current(source);
+        return;
+      }
+      // Steam's controller signal has no button id, so wait a moment to see
+      // whether it was a hotkey or D-pad volume press, which stay quiet.
+      window.clearTimeout(controllerRevealTimer);
+      controllerRevealTimer = window.setTimeout(() => {
+        if (isQuietInput(quietInputAtRef.current, Date.now())) return;
+        revealRef.current(source);
+      }, CONTROLLER_REVEAL_DELAY_MS);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") exitRef.current("keyboard Escape");
@@ -267,6 +286,7 @@ export function TrailerPlayer() {
         t.removeEventListener("keydown", onKey, true);
       }
       stopController();
+      window.clearTimeout(controllerRevealTimer);
       window.__TRAILER_TV_ON_EXIT__?.();
       // The route is gone now, so this Back can no longer close the store.
       const appid = pendingStoreRef.current;
@@ -699,6 +719,9 @@ export function TrailerPlayer() {
   const idleMode: ControlsIdle = settings?.controlsIdle ?? "hide";
   const titleIdle: ControlsIdle = settings?.titleIdle ?? "show";
   const showStore = !!settings?.showStoreLink && !!current;
+  // Steam keeps focus on a button while the bar is hidden or faded (it needs
+  // it for B and the D-pad), but the highlight only shows while the bar is up.
+  const highlighted = barVisible || idleMode === "show" ? focusedControl : null;
   const controlsPos = isControlsPosition(settings?.controlsPosition) ? settings!.controlsPosition : "bottom-right";
 
   // Look up the playing game's wishlist state so the bookmark shows filled.
@@ -783,6 +806,7 @@ export function TrailerPlayer() {
     () => () => {
       window.clearTimeout(volumePopupTimerRef.current);
       window.clearTimeout(volumeSaveTimerRef.current);
+      window.clearTimeout(hotkeyFlashTimerRef.current);
     },
     [],
   );
@@ -945,6 +969,78 @@ export function TrailerPlayer() {
           {wishlistNote}
         </div>
       )}
+      {hotkeyFlash && (
+        <div
+          key={hotkeyFlash.key}
+          style={{
+            position: "absolute",
+            bottom: 36,
+            right: 40,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: 72,
+            height: 72,
+            borderRadius: 12,
+            background: "rgba(14, 20, 27, 0.75)",
+            color: "#ffffff",
+            fontSize: 34,
+            pointerEvents: "none",
+            animation: `ttv-flash ${HOTKEY_FLASH_MS}ms ease forwards`,
+          }}
+        >
+          <style>{HOTKEY_FLASH_CSS}</style>
+          {hotkeyFlash.icon === "prev" && <FaStepBackward />}
+          {hotkeyFlash.icon === "next" && <FaStepForward />}
+          {hotkeyFlash.icon === "pause" && <FaPause />}
+          {hotkeyFlash.icon === "play" && <FaPlay />}
+        </div>
+      )}
+      {/* Volume slider: its own element so D-pad up/down can show it without
+          bringing up the whole control bar. */}
+          {volumePopup && (
+            <div
+              style={{
+                position: "absolute",
+                ...noteOffsets(controlsPos),
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 6,
+                padding: "8px 6px",
+                borderRadius: 6,
+                background: STEAM.bar,
+                border: `1px solid ${STEAM.barBorder}`,
+                boxShadow: "0 4px 16px rgba(0,0,0,0.6)",
+                pointerEvents: "none",
+              }}
+            >
+              <div
+                style={{
+                  position: "relative",
+                  width: 8,
+                  height: 90,
+                  borderRadius: 4,
+                  background: STEAM.button,
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: `${volume}%`,
+                    background: muted ? "#67707b" : STEAM_BLUE,
+                  }}
+                />
+              </div>
+              <div style={{ fontSize: 12, color: "#dcdedf", minWidth: 34, textAlign: "center" }}>
+                {muted ? "Muted" : `${volume}%`}
+              </div>
+            </div>
+          )}
       {(showControls || showStore) && (
         <Focusable
           flow-children="horizontal"
@@ -956,22 +1052,31 @@ export function TrailerPlayer() {
           onButtonDown={(evt: GamepadEvent) => {
             const action = shortcutAction(evt.detail.button, !!settings?.buttonShortcuts);
             if (!action) return;
-            revealRef.current("shortcut");
+            // Hotkeys act without flashing the control bar.
+            quietInputAtRef.current = Date.now();
             logEvent("INFO", "player shortcut", { button: evt.detail.button, action, appid: current?.appid });
+            const icon: HotkeyIcon =
+              action === "pause" ? (videoRef.current?.paused ? "play" : "pause") : action;
+            setHotkeyFlash({ icon, key: Date.now() });
+            window.clearTimeout(hotkeyFlashTimerRef.current);
+            hotkeyFlashTimerRef.current = window.setTimeout(() => setHotkeyFlash(null), HOTKEY_FLASH_MS);
             if (action === "pause") togglePause();
             else step(action);
           }}
           onOptionsButton={() => exitRef.current("Y")}
           onMenuButton={() => exitRef.current("menu")}
           onGamepadDirection={(evt: GamepadEvent) => {
-            revealRef.current("dpad");
-            // Volume lives on the bar, not the speaker button: a direction
-            // handler on the button itself (with stopPropagation) left Steam's
-            // focus stuck there, so left/right no longer moved off it.
+            // Up/down change the volume from anywhere and only show the
+            // slider; left/right bring up the bar. Handled here on the bar:
+            // a direction handler on the speaker button itself (with
+            // stopPropagation) left Steam's focus stuck on it.
             const b = evt.detail.button;
-            if (focusedControlRef.current !== "mute") return;
-            if (b === GamepadButton.DIR_UP) adjustVolume("up");
-            else if (b === GamepadButton.DIR_DOWN) adjustVolume("down");
+            if (b === GamepadButton.DIR_UP || b === GamepadButton.DIR_DOWN) {
+              quietInputAtRef.current = Date.now();
+              adjustVolume(b === GamepadButton.DIR_UP ? "up" : "down");
+            } else {
+              revealRef.current("dpad");
+            }
           }}
           onClick={(e: React.MouseEvent) => e.stopPropagation()}
           style={{
@@ -990,7 +1095,7 @@ export function TrailerPlayer() {
         >
           {showStore && (
             <TtButton
-              style={storeButton(focusedControl === "store")}
+              style={storeButton(highlighted === "store")}
               onFocus={() => {
                 setFocusedControl("store");
                 revealRef.current("focus");
@@ -1004,7 +1109,7 @@ export function TrailerPlayer() {
           )}
           {showStore && (
             <TtButton
-              style={wishlistButton(focusedControl === "wishlist")}
+              style={wishlistButton(highlighted === "wishlist")}
               onFocus={() => {
                 setFocusedControl("wishlist");
                 revealRef.current("focus");
@@ -1022,7 +1127,7 @@ export function TrailerPlayer() {
           ] as [ControlId, React.ReactNode, () => void][]).map(([id, label, onClick]) => (
             <TtButton
               key={id}
-              style={iconButton(focusedControl === id)}
+              style={iconButton(highlighted === id)}
               onFocus={() => {
                 setFocusedControl(id);
                 revealRef.current("focus");
@@ -1034,68 +1139,18 @@ export function TrailerPlayer() {
             </TtButton>
           ))}
           {showControls && (
-            <div style={{ position: "relative", display: "flex" }}>
-              {volumePopup && (
-                <div
-                  style={{
-                    position: "absolute",
-                    ...(controlsPos.startsWith("top") ? { top: "calc(100% + 14px)" } : { bottom: "calc(100% + 14px)" }),
-                    left: "50%",
-                    transform: "translateX(-50%)",
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    gap: 6,
-                    padding: "8px 6px",
-                    borderRadius: 6,
-                    background: STEAM.bar,
-                    border: `1px solid ${STEAM.barBorder}`,
-                    boxShadow: "0 4px 16px rgba(0,0,0,0.6)",
-                    pointerEvents: "none",
-                  }}
-                >
-                  <div
-                    style={{
-                      position: "relative",
-                      width: 8,
-                      height: 90,
-                      borderRadius: 4,
-                      background: STEAM.button,
-                      overflow: "hidden",
-                    }}
-                  >
-                    <div
-                      style={{
-                        position: "absolute",
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        height: `${volume}%`,
-                        background: muted ? "#67707b" : STEAM_BLUE,
-                      }}
-                    />
-                  </div>
-                  <div style={{ fontSize: 12, color: "#dcdedf", minWidth: 34, textAlign: "center" }}>
-                    {muted ? "Muted" : `${volume}%`}
-                  </div>
-                </div>
-              )}
               <TtButton
-                style={iconButton(focusedControl === "mute")}
+                style={iconButton(highlighted === "mute")}
                 onFocus={() => {
                   setFocusedControl("mute");
                   revealRef.current("focus");
                 }}
-                onBlur={() => {
-                  setFocusedControl((f) => (f === "mute" ? null : f));
-                  setVolumePopup(false);
-                }}
+                onBlur={() => setFocusedControl((f) => (f === "mute" ? null : f))}
                 onWheel={(e: React.WheelEvent) => adjustVolume(e.deltaY < 0 ? "up" : "down")}
                 onClick={act(toggleMute)}
               >
                 {muted ? <FaVolumeMute /> : <FaVolumeUp />}
               </TtButton>
-            </div>
           )}
         </Focusable>
       )}

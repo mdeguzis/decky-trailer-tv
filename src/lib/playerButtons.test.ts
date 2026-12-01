@@ -4,7 +4,7 @@ vi.mock("@decky/ui", () => ({
   GamepadButton: { SECONDARY: 3, BUMPER_LEFT: 5, BUMPER_RIGHT: 6, TRIGGER_LEFT: 7, TRIGGER_RIGHT: 8, OK: 1, DIR_UP: 9 },
 }));
 
-import { shortcutAction } from "./playerButtons";
+import { QUIET_INPUT_MS, isQuietInput, shortcutAction } from "./playerButtons";
 
 describe("shortcutAction", () => {
   it("maps the shoulder buttons and X when enabled", () => {
@@ -21,5 +21,15 @@ describe("shortcutAction", () => {
   it("does nothing when the setting is off", () => {
     expect(shortcutAction(5, false)).toBeNull();
     expect(shortcutAction(3, false)).toBeNull();
+  });
+});
+
+describe("isQuietInput", () => {
+  it("is true only shortly after a quiet press", () => {
+    expect(isQuietInput(null, 1000)).toBe(false);
+    expect(isQuietInput(1000, 1000)).toBe(true);
+    expect(isQuietInput(1000, 1000 + QUIET_INPUT_MS)).toBe(true);
+    expect(isQuietInput(1000, 1001 + QUIET_INPUT_MS)).toBe(false);
+    expect(isQuietInput(2000, 1000)).toBe(false);
   });
 });

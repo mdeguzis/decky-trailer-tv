@@ -34,9 +34,9 @@ handles its own display. The plugin just keeps playing trailers until you press 
 |---|---|
 | Enabled | Master on/off toggle |
 | Trailers | Source: Latest, Popular, Trending, Random, Tags, or For you. Tags opens a picker for up to 10 Steam tags; For you uses your public wishlist and owned games played under an hour |
-| Play audio | Muted by default (a screensaver probably should not blare). On the player, highlight the speaker button and push up or down to change the volume; press it to mute or unmute |
+| Play audio | Muted by default (a screensaver probably should not blare). On the player, D-pad up or down changes the volume and shows a small slider without bringing up the controls; the speaker button mutes or unmutes |
 | Start after idle | 0 follows Steam's dim timeout. Otherwise 5 to 60 minutes |
-| Button shortcuts | Settings > Player. Off by default. L1 or L2 plays the previous trailer, R1 or R2 the next, and X pauses or plays instead of closing the screensaver |
+| Button shortcuts | Settings > Player. Off by default. L1 or L2 plays the previous trailer, R1 or R2 the next, and X pauses or plays instead of closing the screensaver. They work without bringing up the controls |
 
 ## Content controls
 
