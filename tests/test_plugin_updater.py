@@ -102,3 +102,20 @@ def test_list_releases_returns_error_dict_on_failure():
         res = plugin_updater.list_releases(channel="release")
     assert res["success"] is False
     assert res["releases"] == []
+
+
+def test_check_for_update_never_reuses_a_cached_response():
+    data = {"name": "Developer build (abc1234)", "tag_name": "developer",
+            "assets": [{"name": "x.zip", "browser_download_url": "https://e/x.zip", "size": 1}]}
+    with mock.patch.object(plugin_updater, "curl_json", return_value=data) as cj:
+        plugin_updater.check_for_update("0.9.5", channel="developer")
+        plugin_updater.check_for_update("0.9.5", channel="developer")
+    (url1,), kw1 = cj.call_args_list[0]
+    (url2,), _ = cj.call_args_list[1]
+    assert url1.startswith(plugin_updater._DEV_RELEASE_URL + "?_=")
+    assert url1 != url2
+    assert "Cache-Control: no-cache" in kw1["headers"]
+
+
+def test_fresh_appends_to_an_existing_query():
+    assert "?per_page=10&_=" in plugin_updater._fresh("https://x/releases?per_page=10")

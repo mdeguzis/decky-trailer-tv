@@ -27,6 +27,23 @@ _ALL_RELEASES_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_pa
 _DEV_RELEASE_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/tags/developer"
 
 
+# GitHub serves these with "Cache-Control: public, max-age=60", and its CDN
+# handed back the previous dev build for a check made right after a publish;
+# a second click got the new one (Bazzite log, 2026-11-30). Ask for a fresh
+# copy and give every request a unique URL so no cache can answer it.
+_NO_CACHE_HEADERS = [
+    "Accept: application/vnd.github.v3+json",
+    "Cache-Control: no-cache",
+    "Pragma: no-cache",
+]
+
+
+def _fresh(url: str) -> str:
+    """`url` with a unique query parameter so a cached copy can't be served."""
+    sep = "&" if "?" in url else "?"
+    return f"{url}{sep}_={time.time_ns()}"
+
+
 def _ver(v: str) -> tuple:
     try:
         return tuple(int(x) for x in str(v).lstrip("v").split("."))
@@ -59,14 +76,14 @@ def check_for_update(current_version: str, channel: str = "release") -> dict[str
     try:
         if channel == "developer":
             data = curl_json(
-                _DEV_RELEASE_URL,
-                headers=["Accept: application/vnd.github.v3+json"],
+                _fresh(_DEV_RELEASE_URL),
+                headers=_NO_CACHE_HEADERS,
                 timeout=15,
             )
         elif channel == "pre-release":
             releases = curl_json(
-                _ALL_RELEASES_URL,
-                headers=["Accept: application/vnd.github.v3+json"],
+                _fresh(_ALL_RELEASES_URL),
+                headers=_NO_CACHE_HEADERS,
                 timeout=15,
             )
             data = next(
@@ -75,8 +92,8 @@ def check_for_update(current_version: str, channel: str = "release") -> dict[str
             )
         else:
             data = curl_json(
-                _RELEASES_URL,
-                headers=["Accept: application/vnd.github.v3+json"],
+                _fresh(_RELEASES_URL),
+                headers=_NO_CACHE_HEADERS,
                 timeout=15,
             )
 
