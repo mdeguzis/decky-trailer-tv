@@ -119,6 +119,39 @@ export function startControllerActivity(onInput: () => void): () => void {
   };
 }
 
+/**
+ * Call `onChange(kind)` when a controller connects, disconnects or becomes the
+ * active one. A Bluetooth controller that sleeps and wakes during the
+ * screensaver comes back as a new device (Bazzite 2026-12-01: Steam added a
+ * new virtual "X-Box 360 pad" at the reconnect), and the player stopped
+ * reacting to it, so the player uses this to re-register and log.
+ */
+export function startControllerChanges(onChange: (kind: string) => void): () => void {
+  const unsubs: Array<() => void> = [];
+  const reg = (kind: string, fn: ((cb: (...a: any[]) => void) => any) | undefined) => {
+    try {
+      const handle = fn?.(() => onChange(kind));
+      if (handle && typeof handle.unregister === "function") {
+        unsubs.push(() => {
+          try {
+            handle.unregister();
+          } catch {
+            /* ignore */
+          }
+        });
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+  const input = SteamClient.Input as any;
+  reg("active-controller", input?.RegisterForActiveControllerChanges?.bind(input));
+  reg("controller-list", input?.RegisterForUnboundControllerListChanges?.bind(input));
+  return () => {
+    for (const u of unsubs) u();
+  };
+}
+
 // Mirror of Steam's EComputerActiveState (drives WebChat idle/active + the
 // dim/suspend). Not re-exported from @decky/ui's entry point, so kept local.
 export enum EComputerActiveState {
