@@ -124,16 +124,19 @@ echo "Done: ${ZIP_NAME}"
 # ── dev release ───────────────────────────────────────────────────────────────
 
 if [[ "$GH_RELEASE" == "dev" ]]; then
-  banner "GitHub Dev Release (rolling 'developer' tag)"
+  # DEV_TAG / DEV_TARGET let another branch (steam-beta) publish its own
+  # rolling build without replacing the main developer build.
+  DEV_TAG="${DEV_TAG:-developer}"
+  DEV_TARGET="${DEV_TARGET:-main}"
+  banner "GitHub Dev Release (rolling '${DEV_TAG}' tag)"
   COMMIT_SHA=$(git rev-parse --short HEAD)
-  DEV_TAG="developer"
   DEV_TITLE="Developer build (${COMMIT_SHA})"
 
   DEV_NOTES_FILE="${TMPDIR:-/tmp}/${PLUGIN_NAME}-dev-notes-${COMMIT_SHA}.md"
   {
     echo "Rolling developer build at commit ${COMMIT_SHA}."
     echo ""
-    echo "Always tracks origin/main HEAD."
+    echo "Always tracks origin/${DEV_TARGET} HEAD."
     echo ""
     echo "## Recent commits"
     echo ""
@@ -155,7 +158,7 @@ if [[ "$GH_RELEASE" == "dev" ]]; then
     --repo "$GITHUB_REPO" \
     --title "$DEV_TITLE" \
     --notes-file "$DEV_NOTES_FILE" \
-    --target main \
+    --target "$DEV_TARGET" \
     --prerelease
 
   echo "Done: https://github.com/${GITHUB_REPO}/releases/tag/${DEV_TAG}"

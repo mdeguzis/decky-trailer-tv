@@ -8,7 +8,7 @@ from lib import plugin_updater
 
 
 def test_developer_404_returns_explicit_actionable_error():
-    url = "https://api.github.com/repos/mdeguzis/decky-trailer-tv/releases/tags/developer"
+    url = "https://api.github.com/repos/mdeguzis/decky-trailer-tv/releases/tags/steam-beta-build"
     with mock.patch.object(
         plugin_updater, "curl_json", side_effect=HttpError(404, url)
     ):

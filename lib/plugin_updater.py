@@ -24,7 +24,11 @@ from .http_client import HttpError, curl_download, curl_json
 GITHUB_REPO = "mdeguzis/decky-trailer-tv"
 _RELEASES_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 _ALL_RELEASES_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=10"
-_DEV_RELEASE_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/tags/developer"
+# The steam-beta branch builds against @decky/ui 5 (Vite-based Steam beta only),
+# so its developer channel follows its own rolling tag. A build from the
+# "developer" tag would not load on that client.
+DEV_TAG = "steam-beta-build"
+_DEV_RELEASE_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/tags/{DEV_TAG}"
 
 
 # GitHub serves these with "Cache-Control: public, max-age=60", and its CDN
