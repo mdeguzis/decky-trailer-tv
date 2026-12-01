@@ -895,6 +895,24 @@ export function TrailerPlayer() {
             maxWidth: titleMaxWidth(controlsPos, showControls || showStore),
           }}
         >
+          {settings?.showReviewRating && current.review && (
+            <div
+              style={{
+                marginBottom: 4,
+                // Above the title so the title keeps its low spot. Follows the
+                // player controls (hide/fade/stay), not the title.
+                opacity: barVisible ? 1 : idleOpacity(idleMode),
+                transition: "opacity 200ms ease",
+                fontSize: reviewFontSize(settings.reviewRatingSize),
+                fontWeight: 600,
+                // Steam store's review summary blue.
+                color: "#66c0f4",
+                textShadow: INFO_OUTLINE,
+              }}
+            >
+              {reviewText(current.review)}
+            </div>
+          )}
           <div
             style={{
               opacity: titleOpacity,
@@ -916,23 +934,6 @@ export function TrailerPlayer() {
           >
             {truncateTitle(current.name, TITLE_MAX_CHARS)}
           </div>
-          {settings?.showReviewRating && current.review && (
-            <div
-              style={{
-                marginTop: 4,
-                // Follows the player controls (hide/fade/stay), not the title.
-                opacity: barVisible ? 1 : idleOpacity(idleMode),
-                transition: "opacity 200ms ease",
-                fontSize: reviewFontSize(settings.reviewRatingSize),
-                fontWeight: 600,
-                // Steam store's review summary blue.
-                color: "#66c0f4",
-                textShadow: INFO_OUTLINE,
-              }}
-            >
-              {reviewText(current.review)}
-            </div>
-          )}
           {settings?.showPlaylistInfo &&
             playlistInfoLines(playlistInfo, current, index, clips.length).map((line, i) => (
               <div

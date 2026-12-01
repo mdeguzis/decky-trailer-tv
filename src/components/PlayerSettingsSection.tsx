@@ -57,7 +57,7 @@ export function PlayerSettingsSection() {
       <PanelSectionRow>
         <ToggleField
           label="Show review rating"
-          description="Steam's overall user review rating, like Very Positive (92%), under the game title."
+          description="Steam's overall user review rating, like Very Positive (92%), above the game title. It shows and hides with the player controls."
           checked={settings.showReviewRating}
           onChange={(v) => void update({ showReviewRating: v })}
         />
