@@ -4,10 +4,11 @@
 import { useEffect, useState } from "react";
 import { DropdownItem, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 import { getSettings, setSettings } from "../lib/backend";
-import type { Settings } from "../lib/types";
+import type { Settings, TextSize } from "../lib/types";
 import {
   CONTROLS_IDLE_OPTIONS,
   CONTROLS_POSITION_OPTIONS,
+  TEXT_SIZE_OPTIONS,
   type ControlsIdle,
   type ControlsPosition,
 } from "../lib/playerLayout";
@@ -61,6 +62,16 @@ export function PlayerSettingsSection() {
           onChange={(v) => void update({ showReviewRating: v })}
         />
       </PanelSectionRow>
+      {settings.showReviewRating && (
+        <PanelSectionRow>
+          <DropdownItem
+            label="Review rating size"
+            rgOptions={TEXT_SIZE_OPTIONS}
+            selectedOption={settings.reviewRatingSize ?? "medium"}
+            onChange={(o) => void update({ reviewRatingSize: o.data as TextSize })}
+          />
+        </PanelSectionRow>
+      )}
       <PanelSectionRow>
         <ToggleField
           label="Button shortcuts"

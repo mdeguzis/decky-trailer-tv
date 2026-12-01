@@ -16,6 +16,8 @@ export interface TrailerClip {
   origin?: string;
 }
 
+export type TextSize = "small" | "medium" | "large";
+
 export interface Settings {
   enabled: boolean;
   source: TrailerSource;
@@ -50,6 +52,7 @@ export interface Settings {
   showStoreLink: boolean;
   buttonShortcuts: boolean;
   showReviewRating: boolean;
+  reviewRatingSize: TextSize;
   /** Where the player's control bar sits. */
   controlsPosition: "bottom-right" | "top-left" | "top-right";
 }

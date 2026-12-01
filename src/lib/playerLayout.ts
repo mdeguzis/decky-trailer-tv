@@ -1,6 +1,8 @@
 // Where the player's control bar sits, and how long a title may get before it
 // is cut with "...". Pure so it can be tested.
 
+import type { TextSize } from "./types";
+
 export type ControlsPosition = "bottom-right" | "top-left" | "top-right";
 
 export const CONTROLS_POSITION_OPTIONS: { data: ControlsPosition; label: string }[] = [
@@ -80,4 +82,16 @@ export function truncateTitle(name: string, max: number): string {
   if (clean.length <= max) return clean;
   const cut = clean.slice(0, Math.max(1, max - 3)).replace(/[\s\-:,.;]+$/, "");
   return `${cut}...`;
+}
+
+
+export const TEXT_SIZE_OPTIONS: { data: TextSize; label: string }[] = [
+  { data: "small", label: "Small" },
+  { data: "medium", label: "Medium" },
+  { data: "large", label: "Large" },
+];
+
+/** Review rating font size in px; anything unknown is medium. */
+export function reviewFontSize(size: unknown): number {
+  return size === "small" ? 11 : size === "large" ? 16 : 13;
 }

@@ -10,6 +10,7 @@ import {
   type ControlsIdle,
   isControlsPosition,
   noteOffsets,
+  reviewFontSize,
   TITLE_MAX_CHARS,
   titleMaxWidth,
   truncateTitle,
@@ -732,6 +733,7 @@ export function TrailerPlayer() {
   // it for B and the D-pad), but the highlight only shows while the bar is up
   // (with "Stay visible", until B puts the controls away).
   const highlighted = barVisible ? focusedControl : null;
+  const titleOpacity = barVisible ? 1 : idleOpacity(titleIdle);
   const controlsPos = isControlsPosition(settings?.controlsPosition) ? settings!.controlsPosition : "bottom-right";
 
   // Look up the playing game's wishlist state so the bookmark shows filled.
@@ -891,12 +893,12 @@ export function TrailerPlayer() {
             fontSize: 30,
             fontWeight: 700,
             maxWidth: titleMaxWidth(controlsPos, showControls || showStore),
-            opacity: barVisible ? 1 : idleOpacity(titleIdle),
-            transition: "opacity 200ms ease",
           }}
         >
           <div
             style={{
+              opacity: titleOpacity,
+              transition: "opacity 200ms ease",
               lineHeight: 1.15,
               // Wrap long titles at a word break; at most two lines.
               whiteSpace: "normal",
@@ -918,7 +920,10 @@ export function TrailerPlayer() {
             <div
               style={{
                 marginTop: 4,
-                fontSize: 15,
+                // Follows the player controls (hide/fade/stay), not the title.
+                opacity: barVisible ? 1 : idleOpacity(idleMode),
+                transition: "opacity 200ms ease",
+                fontSize: reviewFontSize(settings.reviewRatingSize),
                 fontWeight: 600,
                 // Steam store's review summary blue.
                 color: "#66c0f4",
@@ -939,6 +944,8 @@ export function TrailerPlayer() {
                   color: "#cdd9e5",
                   marginTop: i ? 0 : 6,
                   textShadow: INFO_OUTLINE,
+                  opacity: titleOpacity,
+                  transition: "opacity 200ms ease",
                 }}
               >
                 {line}

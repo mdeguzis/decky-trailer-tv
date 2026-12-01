@@ -66,3 +66,17 @@ describe("idleOpacity", () => {
     expect(idleOpacity("show")).toBe(1);
   });
 });
+
+import { reviewFontSize, TEXT_SIZE_OPTIONS } from "./playerLayout";
+
+describe("reviewFontSize", () => {
+  it("is small < medium < large, with medium as the fallback", () => {
+    expect(reviewFontSize("small")).toBeLessThan(reviewFontSize("medium"));
+    expect(reviewFontSize("medium")).toBeLessThan(reviewFontSize("large"));
+    expect(reviewFontSize(undefined)).toBe(reviewFontSize("medium"));
+    expect(reviewFontSize("huge")).toBe(reviewFontSize("medium"));
+  });
+  it("offers all three sizes", () => {
+    expect(TEXT_SIZE_OPTIONS.map((o) => o.data)).toEqual(["small", "medium", "large"]);
+  });
+});

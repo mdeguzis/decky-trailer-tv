@@ -35,12 +35,14 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "contentSource": "default",
     "showStoreLink": False,  # store button on the player for the trailer playing
     "showReviewRating": False,  # Steam's overall review rating under the title
+    "reviewRatingSize": "medium",  # small | medium | large
     "buttonShortcuts": False,  # L1/L2 prev, R1/R2 next, X pause (X exits when off)
     "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
 }
 
 CONTROLS_POSITIONS = ("bottom-right", "top-right", "top-left")
 CONTROLS_IDLE_MODES = ("hide", "fade", "show")
+TEXT_SIZES = ("small", "medium", "large")
 
 MAX_TAGS = 10
 
@@ -118,6 +120,8 @@ def load_settings(path: Path) -> dict[str, Any]:
     merged["blockAdultTags"] = bool(merged["blockAdultTags"])
     merged["buttonShortcuts"] = bool(merged["buttonShortcuts"])
     merged["showReviewRating"] = bool(merged["showReviewRating"])
+    if merged["reviewRatingSize"] not in TEXT_SIZES:
+        merged["reviewRatingSize"] = "medium"
     merged["contentFromSteamDone"] = bool(merged["contentFromSteamDone"])
     if merged["contentSource"] not in ("default", "steam", "user"):
         merged["contentSource"] = "default"
@@ -144,6 +148,8 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
     current["blockAdultTags"] = bool(current["blockAdultTags"])
     current["buttonShortcuts"] = bool(current["buttonShortcuts"])
     current["showReviewRating"] = bool(current["showReviewRating"])
+    if current["reviewRatingSize"] not in TEXT_SIZES:
+        current["reviewRatingSize"] = "medium"
     if current["contentSource"] not in ("default", "steam", "user"):
         current["contentSource"] = "default"
     Path(path).write_text(json.dumps(current, separators=(",", ":")))
