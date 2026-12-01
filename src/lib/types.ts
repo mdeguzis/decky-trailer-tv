@@ -10,6 +10,8 @@ export interface TrailerClip {
   name: string;
   hls_url: string;
   thumbnail: string | null;
+  /** Steam's overall user review summary; absent with no reviews or on older cached clips. */
+  review?: { label: string; percent: number | null; count: number };
   /** Why it is in the playlist: "tag:<id>", "wishlist" or "backlog". */
   origin?: string;
 }
@@ -47,6 +49,7 @@ export interface Settings {
   /** Green store button on the player that opens the playing game's store page. */
   showStoreLink: boolean;
   buttonShortcuts: boolean;
+  showReviewRating: boolean;
   /** Where the player's control bar sits. */
   controlsPosition: "bottom-right" | "top-left" | "top-right";
 }

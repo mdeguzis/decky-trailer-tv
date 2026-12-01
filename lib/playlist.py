@@ -270,6 +270,8 @@ def getitems_url(appids: Iterable[int]) -> str:
             "include_ratings": True,
             # tagids, for the adult-tag content control
             "include_tag_count": 20,
+            # Steam's overall user review summary (Settings > Player > Show review rating)
+            "include_reviews": True,
         },
     }
     return GETITEMS_URL.format(payload=quote(json.dumps(payload, separators=(",", ":"))))
@@ -306,11 +308,36 @@ def parse_getitems_clip(item: dict[str, Any], policy: ContentPolicy = DEFAULT_PO
         return None
     trailer, hls = next(((t, h) for t, h in playable if t.get("all_ages")), playable[0])
     thumb = trailer.get("screenshot_medium") or trailer.get("screenshot_full")
-    return {
+    clip: dict[str, Any] = {
         "appid": appid,
         "name": item.get("name") or f"App {appid}",
         "hls_url": TRAILER_CDN + hls,
         "thumbnail": THUMB_CDN + thumb if thumb else None,
+    }
+    review = parse_review_summary(item)
+    if review:
+        clip["review"] = review
+    return clip
+
+
+def parse_review_summary(item: dict[str, Any]) -> dict[str, Any] | None:
+    """Steam's overall rating ("Very Positive", 92%, 1234 reviews) from a GetItems item.
+
+    Uses summary_filtered, the all-languages score the store page leads with.
+    None when Steam sent no summary or the game has no reviews yet.
+    """
+    summary = (item.get("reviews") or {}).get("summary_filtered")
+    if not isinstance(summary, dict):
+        return None
+    label = summary.get("review_score_label")
+    count = summary.get("review_count")
+    if not isinstance(label, str) or not label or not isinstance(count, int) or count <= 0:
+        return None
+    percent = summary.get("percent_positive")
+    return {
+        "label": label,
+        "percent": percent if isinstance(percent, int) else None,
+        "count": count,
     }
 
 

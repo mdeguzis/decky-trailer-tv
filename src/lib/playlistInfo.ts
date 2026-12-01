@@ -121,3 +121,8 @@ export function waitingText(
     detail: label ? `Source: ${label}. Try another source or refresh the playlist.` : null,
   };
 }
+
+/** "Very Positive (92%)", or just the label when Steam gave no percentage. */
+export function reviewText(review: { label: string; percent: number | null }): string {
+  return review.percent === null ? review.label : `${review.label} (${review.percent}%)`;
+}

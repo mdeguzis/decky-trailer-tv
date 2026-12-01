@@ -30,7 +30,7 @@ export function PlayerSettingsSection() {
       <PanelSectionRow>
         <DropdownItem
           label="Player controls when idle"
-          description="The D-pad or A brings the player's buttons up; after a few seconds they hide, fade, or stay. B closes the screensaver."
+          description="The D-pad or A brings the player's buttons up; after a few seconds they hide, fade, or stay. B puts them away, and B again closes the screensaver."
           rgOptions={CONTROLS_IDLE_OPTIONS}
           selectedOption={settings.controlsIdle ?? "hide"}
           onChange={(o) => void update({ controlsIdle: o.data as ControlsIdle })}
@@ -55,8 +55,16 @@ export function PlayerSettingsSection() {
       </PanelSectionRow>
       <PanelSectionRow>
         <ToggleField
+          label="Show review rating"
+          description="Steam's overall user review rating, like Very Positive (92%), under the game title."
+          checked={settings.showReviewRating}
+          onChange={(v) => void update({ showReviewRating: v })}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
           label="Button shortcuts"
-          description="L1 or L2 plays the previous trailer, R1 or R2 the next, and X pauses or plays. With this off, X closes the screensaver."
+          description="L1 or L2 plays the previous trailer, R1 or R2 the next, and X pauses or plays. X no longer exits, so use another button like B to close the screensaver."
           checked={settings.buttonShortcuts}
           onChange={(v) => void update({ buttonShortcuts: v })}
         />

@@ -121,3 +121,14 @@ describe("preloadLines", () => {
     expect(preloadLines(undefined)).toEqual(["preload: nothing yet"]);
   });
 });
+
+import { reviewText } from "./playlistInfo";
+
+describe("reviewText", () => {
+  it("shows the label with the percentage", () => {
+    expect(reviewText({ label: "Very Positive", percent: 92 })).toBe("Very Positive (92%)");
+  });
+  it("shows just the label without a percentage", () => {
+    expect(reviewText({ label: "Mixed", percent: null })).toBe("Mixed");
+  });
+});

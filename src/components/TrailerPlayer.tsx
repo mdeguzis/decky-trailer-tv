@@ -40,7 +40,7 @@ import {
 } from "../lib/steamPower";
 import type { Settings, TrailerClip } from "../lib/types";
 import { getBuildStatus, getPlaylistInfo, type BuildStatus, type PlaylistInfo } from "../lib/backend";
-import { playlistInfoLines, preloadLines, waitingText } from "../lib/playlistInfo";
+import { playlistInfoLines, preloadLines, reviewText, waitingText } from "../lib/playlistInfo";
 
 // While there is nothing to play, check for new clips every second so a fresh
 // build (For you, a new tag pick) starts within ~1s of its first batch instead
@@ -216,6 +216,22 @@ export function TrailerPlayer() {
   // Last hotkey or D-pad volume press; Steam's controller activity signal
   // that comes with it must not bring the bar up.
   const quietInputAtRef = useRef<number | null>(null);
+  const softRevealTimerRef = useRef<number | undefined>(undefined);
+  // Reveal for inputs that may turn out to be a hotkey: Steam's controller
+  // signal (no button id) and a button gaining focus, which the first press
+  // after the screensaver starts does before onButtonDown runs. Wait a moment
+  // and skip it if a hotkey or D-pad volume press landed meanwhile.
+  const softRevealRef = useRef<(source: string) => void>(() => {});
+  softRevealRef.current = (source: string) => {
+    window.clearTimeout(softRevealTimerRef.current);
+    softRevealTimerRef.current = window.setTimeout(() => {
+      if (isQuietInput(quietInputAtRef.current, Date.now())) {
+        logEvent("DEBUG", "player reveal skipped after quiet input", { source });
+        return;
+      }
+      revealRef.current(source);
+    }, CONTROLLER_REVEAL_DELAY_MS);
+  };
   const [hotkeyFlash, setHotkeyFlash] = useState<{ icon: HotkeyIcon; key: number } | null>(null);
   const hotkeyFlashTimerRef = useRef<number | undefined>(undefined);
   // Wishlist state of the playing game: null = unknown, and a short notice.
@@ -241,7 +257,6 @@ export function TrailerPlayer() {
   // bar's Focusable handlers.
   useEffect(() => {
     const armAt = Date.now() + INPUT_GRACE_MS;
-    let controllerRevealTimer: number | undefined;
     const onReveal = (source: string) => {
       // Ignore our own injected uinput nudge (the "input TT ignores").
       if (Date.now() < armAt || exitSuppressed()) return;
@@ -249,13 +264,7 @@ export function TrailerPlayer() {
         revealRef.current(source);
         return;
       }
-      // Steam's controller signal has no button id, so wait a moment to see
-      // whether it was a hotkey or D-pad volume press, which stay quiet.
-      window.clearTimeout(controllerRevealTimer);
-      controllerRevealTimer = window.setTimeout(() => {
-        if (isQuietInput(quietInputAtRef.current, Date.now())) return;
-        revealRef.current(source);
-      }, CONTROLLER_REVEAL_DELAY_MS);
+      softRevealRef.current(source);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") exitRef.current("keyboard Escape");
@@ -286,7 +295,7 @@ export function TrailerPlayer() {
         t.removeEventListener("keydown", onKey, true);
       }
       stopController();
-      window.clearTimeout(controllerRevealTimer);
+      window.clearTimeout(softRevealTimerRef.current);
       window.__TRAILER_TV_ON_EXIT__?.();
       // The route is gone now, so this Back can no longer close the store.
       const appid = pendingStoreRef.current;
@@ -720,8 +729,9 @@ export function TrailerPlayer() {
   const titleIdle: ControlsIdle = settings?.titleIdle ?? "show";
   const showStore = !!settings?.showStoreLink && !!current;
   // Steam keeps focus on a button while the bar is hidden or faded (it needs
-  // it for B and the D-pad), but the highlight only shows while the bar is up.
-  const highlighted = barVisible || idleMode === "show" ? focusedControl : null;
+  // it for B and the D-pad), but the highlight only shows while the bar is up
+  // (with "Stay visible", until B puts the controls away).
+  const highlighted = barVisible ? focusedControl : null;
   const controlsPos = isControlsPosition(settings?.controlsPosition) ? settings!.controlsPosition : "bottom-right";
 
   // Look up the playing game's wishlist state so the bookmark shows filled.
@@ -904,6 +914,20 @@ export function TrailerPlayer() {
           >
             {truncateTitle(current.name, TITLE_MAX_CHARS)}
           </div>
+          {settings?.showReviewRating && current.review && (
+            <div
+              style={{
+                marginTop: 4,
+                fontSize: 15,
+                fontWeight: 600,
+                // Steam store's review summary blue.
+                color: "#66c0f4",
+                textShadow: INFO_OUTLINE,
+              }}
+            >
+              {reviewText(current.review)}
+            </div>
+          )}
           {settings?.showPlaylistInfo &&
             playlistInfoLines(playlistInfo, current, index, clips.length).map((line, i) => (
               <div
@@ -1044,7 +1068,18 @@ export function TrailerPlayer() {
       {(showControls || showStore) && (
         <Focusable
           flow-children="horizontal"
-          onCancelButton={() => exitRef.current("B")}
+          onCancelButton={() => {
+            // Like Steam's video player: with the controls up, B puts them
+            // away first and a second B closes the screensaver.
+            if (barVisibleRef.current) {
+              window.clearTimeout(hideTimerRef.current);
+              barVisibleRef.current = false;
+              setBarVisible(false);
+              logEvent("DEBUG", "player controls dismissed", { source: "B" });
+              return;
+            }
+            exitRef.current("B");
+          }}
           onCancelActionDescription="Exit"
           onSecondaryButton={() => {
             if (!settings?.buttonShortcuts) exitRef.current("X");
@@ -1098,7 +1133,7 @@ export function TrailerPlayer() {
               style={storeButton(highlighted === "store")}
               onFocus={() => {
                 setFocusedControl("store");
-                revealRef.current("focus");
+                softRevealRef.current("focus");
               }}
               onBlur={() => setFocusedControl((f) => (f === "store" ? null : f))}
               onClick={act(openStore)}
@@ -1112,7 +1147,7 @@ export function TrailerPlayer() {
               style={wishlistButton(highlighted === "wishlist")}
               onFocus={() => {
                 setFocusedControl("wishlist");
-                revealRef.current("focus");
+                softRevealRef.current("focus");
               }}
               onBlur={() => setFocusedControl((f) => (f === "wishlist" ? null : f))}
               onClick={act(() => void toggleWishlist())}
@@ -1130,7 +1165,7 @@ export function TrailerPlayer() {
               style={iconButton(highlighted === id)}
               onFocus={() => {
                 setFocusedControl(id);
-                revealRef.current("focus");
+                softRevealRef.current("focus");
               }}
               onBlur={() => setFocusedControl((f) => (f === id ? null : f))}
               onClick={act(onClick)}
@@ -1143,7 +1178,7 @@ export function TrailerPlayer() {
                 style={iconButton(highlighted === "mute")}
                 onFocus={() => {
                   setFocusedControl("mute");
-                  revealRef.current("focus");
+                  softRevealRef.current("focus");
                 }}
                 onBlur={() => setFocusedControl((f) => (f === "mute" ? null : f))}
                 onWheel={(e: React.WheelEvent) => adjustVolume(e.deltaY < 0 ? "up" : "down")}

@@ -23,7 +23,7 @@ handles its own display. The plugin just keeps playing trailers until you press 
 
 1. Install via the releases page ZIP (latest) for the first time. After this, you can use the built-in updater
 2. The screensaver activates after your configured idle time
-3. Press B (or X, Y or Escape) to close it. X pauses instead when Button shortcuts is on. The D-pad, A or a touch brings up the player
+3. Press B (or X, Y or Escape) to close it. While the player controls are up, the first B only puts them away. X pauses instead when Button shortcuts is on. The D-pad, A or a touch brings up the player
    controls (store, wishlist, previous, pause, next), which fade out again after a few
    seconds. "Player controls when idle" in the Quick Access panel picks Hide, Fade or Stay visible
 4. Use the Quick Access Menu (QAM) to change the trailer source, audio, and idle timeout
@@ -37,6 +37,7 @@ handles its own display. The plugin just keeps playing trailers until you press 
 | Play audio | Muted by default (a screensaver probably should not blare). On the player, D-pad up or down changes the volume and shows a small slider without bringing up the controls; the speaker button mutes or unmutes |
 | Start after idle | 0 follows Steam's dim timeout. Otherwise 5 to 60 minutes |
 | Button shortcuts | Settings > Player. Off by default. L1 or L2 plays the previous trailer, R1 or R2 the next, and X pauses or plays instead of closing the screensaver. They work without bringing up the controls |
+| Show review rating | Settings > Player. Off by default. Steam's overall user review rating, like Very Positive (92%), in small blue text under the game title |
 
 ## Content controls
 

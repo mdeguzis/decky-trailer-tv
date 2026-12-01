@@ -110,3 +110,9 @@ def test_button_shortcuts_off_by_default_and_saved(tmp_path):
     assert load_settings(path)["buttonShortcuts"] is False
     assert save_settings(path, {"buttonShortcuts": 1})["buttonShortcuts"] is True
     assert load_settings(path)["buttonShortcuts"] is True
+
+
+def test_show_review_rating_off_by_default_and_saved(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["showReviewRating"] is False
+    assert save_settings(path, {"showReviewRating": True})["showReviewRating"] is True

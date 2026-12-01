@@ -8,6 +8,7 @@ from lib.playlist import (
     fetch_clips_batch,
     getitems_url,
     parse_getitems_clip,
+    parse_review_summary,
 )
 
 CDN = "1091500/319068602/a0e7/1792676918/"
@@ -68,6 +69,7 @@ def test_getitems_url_asks_for_trailers_and_every_id():
     payload = json.loads(unquote(url.split("input_json=")[1]))
     assert payload["ids"] == [{"appid": 10}, {"appid": 20}]
     assert payload["data_request"]["include_trailers"] is True
+    assert payload["data_request"]["include_reviews"] is True
 
 
 def test_fetch_clips_batch_keeps_request_order_in_one_call():
@@ -118,3 +120,30 @@ def test_fetch_clips_batch_empty_does_not_fetch():
         raise AssertionError("no fetch")
 
     assert fetch_clips_batch(fetch, []) == []
+
+
+def _reviews(label="Very Positive", count=1234, percent=92):
+    return {"summary_filtered": {"review_count": count, "percent_positive": percent,
+                                 "review_score": 8, "review_score_label": label}}
+
+
+def test_parse_review_summary_reads_the_overall_score():
+    assert parse_review_summary({"reviews": _reviews()}) == {"label": "Very Positive", "percent": 92, "count": 1234}
+
+
+def test_parse_review_summary_none_without_reviews():
+    assert parse_review_summary({}) is None
+    assert parse_review_summary({"reviews": {}}) is None
+    assert parse_review_summary({"reviews": _reviews(label="No user reviews", count=0, percent=0)}) is None
+    assert parse_review_summary({"reviews": _reviews(label="")}) is None
+
+
+def test_parse_review_summary_keeps_the_label_without_a_percent():
+    assert parse_review_summary({"reviews": _reviews(percent=None)})["percent"] is None
+
+
+def test_parse_getitems_clip_carries_the_review_only_when_present():
+    item = _item()
+    assert "review" not in parse_getitems_clip(item)
+    item["reviews"] = _reviews(label="Mixed", count=50, percent=55)
+    assert parse_getitems_clip(item)["review"] == {"label": "Mixed", "percent": 55, "count": 50}
