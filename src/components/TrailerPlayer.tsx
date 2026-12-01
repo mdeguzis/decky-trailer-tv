@@ -31,6 +31,7 @@ import {
 } from "../lib/backend";
 import {
   startControllerActivity,
+  startControllerChanges,
   startBrightnessAudit,
   setSteamBrightness,
   suppressExitFor,
@@ -55,6 +56,8 @@ const BUILDING_POLL_MS = 2000;
 const SPINNER_CSS = "@keyframes ttv-spin { to { transform: rotate(360deg); } }";
 // Hotkey feedback: a tape-deck style icon in the bottom right that fades out.
 const HOTKEY_FLASH_MS = 900;
+// Inputs logged at INFO after start and after a controller change (traceInput).
+const INPUT_TRACE_LIMIT = 20;
 const HOTKEY_FLASH_CSS =
   "@keyframes ttv-flash { 0% { opacity: 0; transform: scale(0.85); } 15% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }";
 type HotkeyIcon = "prev" | "next" | "pause" | "play";
@@ -222,8 +225,22 @@ export function TrailerPlayer() {
   // signal (no button id) and a button gaining focus, which the first press
   // after the screensaver starts does before onButtonDown runs. Wait a moment
   // and skip it if a hotkey or D-pad volume press landed meanwhile.
+  // The first INPUT_TRACE_LIMIT inputs after start, and again after a
+  // controller connects, go to the log at INFO (DEBUG isn't written on most
+  // installs). A controller that slept and woke during the screensaver left
+  // the player not reacting (Bazzite 2026-12-01) with nothing in the log.
+  const inputTraceLeftRef = useRef(INPUT_TRACE_LIMIT);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const traceInput = (what: string, ctx: Record<string, unknown> = {}) => {
+    if (inputTraceLeftRef.current <= 0) return;
+    inputTraceLeftRef.current -= 1;
+    logEvent("INFO", "player input", { what, barVisible: barVisibleRef.current, ...ctx });
+  };
+  const traceInputRef = useRef(traceInput);
+  traceInputRef.current = traceInput;
   const softRevealRef = useRef<(source: string) => void>(() => {});
   softRevealRef.current = (source: string) => {
+    if (source === "focus") traceInputRef.current("focus");
     window.clearTimeout(softRevealTimerRef.current);
     softRevealTimerRef.current = window.setTimeout(() => {
       if (isQuietInput(quietInputAtRef.current, Date.now())) {
@@ -261,6 +278,7 @@ export function TrailerPlayer() {
     const onReveal = (source: string) => {
       // Ignore our own injected uinput nudge (the "input TT ignores").
       if (Date.now() < armAt || exitSuppressed()) return;
+      traceInputRef.current(source);
       if (source !== "controller") {
         revealRef.current(source);
         return;
@@ -288,7 +306,27 @@ export function TrailerPlayer() {
       t.addEventListener("keydown", onKey, true);
     }
     logEvent("DEBUG", "player input listeners", { windows: targets.length, bigPicture: !!sp && sp !== window });
-    const stopController = startControllerActivity(() => onReveal("controller"));
+    let stopController = startControllerActivity(() => onReveal("controller"));
+    // A controller that reconnects is a new device to Steam; register the
+    // activity listener again and log where focus is.
+    const stopChanges = startControllerChanges((kind) => {
+      stopController();
+      stopController = startControllerActivity(() => onReveal("controller"));
+      inputTraceLeftRef.current = INPUT_TRACE_LIMIT;
+      let focusInBar: boolean | null = null;
+      let focused = "";
+      try {
+        const doc = (sp ?? window).document;
+        const el = doc.activeElement as HTMLElement | null;
+        focusInBar = !!(el && barRef.current?.contains(el));
+        focused = el ? `${el.tagName}.${String(el.className).slice(0, 40)}` : "";
+      } catch {
+        /* diagnostics only */
+      }
+      logEvent("INFO", "controller change while playing", {
+        kind, barVisible: barVisibleRef.current, focusInBar, focused, reRegistered: true,
+      });
+    });
 
     return () => {
       for (const t of targets) {
@@ -296,6 +334,7 @@ export function TrailerPlayer() {
         t.removeEventListener("keydown", onKey, true);
       }
       stopController();
+      stopChanges();
       window.clearTimeout(softRevealTimerRef.current);
       window.__TRAILER_TV_ON_EXIT__?.();
       // The route is gone now, so this Back can no longer close the store.
@@ -1077,6 +1116,7 @@ export function TrailerPlayer() {
         <Focusable
           flow-children="horizontal"
           onCancelButton={() => {
+            traceInput("B");
             // Like Steam's video player: with the controls up, B puts them
             // away first and a second B closes the screensaver.
             if (barVisibleRef.current) {
@@ -1096,7 +1136,9 @@ export function TrailerPlayer() {
           onSecondaryButton={() => {
             if (!settings?.buttonShortcuts) exitRef.current("X");
           }}
+          ref={barRef}
           onButtonDown={(evt: GamepadEvent) => {
+            traceInput("button", { button: evt.detail.button });
             const action = shortcutAction(evt.detail.button, !!settings?.buttonShortcuts);
             if (!action) return;
             // Hotkeys act without flashing the control bar.
@@ -1118,6 +1160,7 @@ export function TrailerPlayer() {
             // a direction handler on the speaker button itself (with
             // stopPropagation) left Steam's focus stuck on it.
             const b = evt.detail.button;
+            traceInput("direction", { button: b });
             if (b === GamepadButton.DIR_UP || b === GamepadButton.DIR_DOWN) {
               quietInputAtRef.current = Date.now();
               adjustVolume(b === GamepadButton.DIR_UP ? "up" : "down");
