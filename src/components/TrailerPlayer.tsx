@@ -208,6 +208,8 @@ export function TrailerPlayer() {
   const volumePopupTimerRef = useRef<number | undefined>(undefined);
   const volumeSaveTimerRef = useRef<number | undefined>(undefined);
   const [focusedControl, setFocusedControl] = useState<ControlId | null>(null);
+  const focusedControlRef = useRef<ControlId | null>(null);
+  focusedControlRef.current = focusedControl;
   // Wishlist state of the playing game: null = unknown, and a short notice.
   const [wishlisted, setWishlisted] = useState<boolean | null>(null);
   const [wishlistNote, setWishlistNote] = useState<string | null>(null);
@@ -961,7 +963,16 @@ export function TrailerPlayer() {
           }}
           onOptionsButton={() => exitRef.current("Y")}
           onMenuButton={() => exitRef.current("menu")}
-          onGamepadDirection={() => revealRef.current("dpad")}
+          onGamepadDirection={(evt: GamepadEvent) => {
+            revealRef.current("dpad");
+            // Volume lives on the bar, not the speaker button: a direction
+            // handler on the button itself (with stopPropagation) left Steam's
+            // focus stuck there, so left/right no longer moved off it.
+            const b = evt.detail.button;
+            if (focusedControlRef.current !== "mute") return;
+            if (b === GamepadButton.DIR_UP) adjustVolume("up");
+            else if (b === GamepadButton.DIR_DOWN) adjustVolume("down");
+          }}
           onClick={(e: React.MouseEvent) => e.stopPropagation()}
           style={{
             position: "absolute",
@@ -1078,13 +1089,6 @@ export function TrailerPlayer() {
                 onBlur={() => {
                   setFocusedControl((f) => (f === "mute" ? null : f));
                   setVolumePopup(false);
-                }}
-                onGamepadDirection={(evt: GamepadEvent) => {
-                  const b = evt.detail.button;
-                  if (b !== GamepadButton.DIR_UP && b !== GamepadButton.DIR_DOWN) return;
-                  evt.stopPropagation();
-                  revealRef.current("dpad");
-                  adjustVolume(b === GamepadButton.DIR_UP ? "up" : "down");
                 }}
                 onWheel={(e: React.WheelEvent) => adjustVolume(e.deltaY < 0 ? "up" : "down")}
                 onClick={act(toggleMute)}
