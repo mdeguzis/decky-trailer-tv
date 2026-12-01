@@ -34,6 +34,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # "user" (changed by hand since).
     "contentSource": "default",
     "showStoreLink": False,  # store button on the player for the trailer playing
+    "buttonShortcuts": False,  # L1/L2 prev, R1/R2 next, X pause (X exits when off)
     "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
 }
 
@@ -114,6 +115,7 @@ def load_settings(path: Path) -> dict[str, Any]:
     merged["blockedDescriptors"] = clean_descriptors(merged["blockedDescriptors"])
     merged["familyFriendly"] = bool(merged["familyFriendly"])
     merged["blockAdultTags"] = bool(merged["blockAdultTags"])
+    merged["buttonShortcuts"] = bool(merged["buttonShortcuts"])
     merged["contentFromSteamDone"] = bool(merged["contentFromSteamDone"])
     if merged["contentSource"] not in ("default", "steam", "user"):
         merged["contentSource"] = "default"
@@ -138,6 +140,7 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
     current["blockedDescriptors"] = clean_descriptors(current["blockedDescriptors"])
     current["familyFriendly"] = bool(current["familyFriendly"])
     current["blockAdultTags"] = bool(current["blockAdultTags"])
+    current["buttonShortcuts"] = bool(current["buttonShortcuts"])
     if current["contentSource"] not in ("default", "steam", "user"):
         current["contentSource"] = "default"
     Path(path).write_text(json.dumps(current, separators=(",", ":")))

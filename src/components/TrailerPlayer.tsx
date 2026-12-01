@@ -15,6 +15,7 @@ import {
   truncateTitle,
 } from "../lib/playerLayout";
 import { openStorePage } from "../lib/steamStore";
+import { shortcutAction } from "../lib/playerButtons";
 import { VOLUME_POPUP_MS, clampVolume, stepVolume } from "../lib/volume";
 import {
   getPlaylist,
@@ -224,9 +225,10 @@ export function TrailerPlayer() {
   const [dimCount, setDimCount] = useState(0);
 
   // Input works like Steam's video player: the D-pad, A, a touch or the mouse
-  // fade the control bar in; B, X, Y, the menu buttons or Escape close the
-  // screensaver (exitWithLock). Steam's controller signal carries no button
-  // id, so it only reveals; the exits come from the bar's Focusable handlers.
+  // fade the control bar in; B, X (unless Button shortcuts is on), Y, the menu
+  // buttons or Escape close the screensaver (exitWithLock). Steam's controller
+  // signal carries no button id, so it only reveals; the exits come from the
+  // bar's Focusable handlers.
   useEffect(() => {
     const armAt = Date.now() + INPUT_GRACE_MS;
     const onReveal = (source: string) => {
@@ -946,7 +948,17 @@ export function TrailerPlayer() {
           flow-children="horizontal"
           onCancelButton={() => exitRef.current("B")}
           onCancelActionDescription="Exit"
-          onSecondaryButton={() => exitRef.current("X")}
+          onSecondaryButton={() => {
+            if (!settings?.buttonShortcuts) exitRef.current("X");
+          }}
+          onButtonDown={(evt: GamepadEvent) => {
+            const action = shortcutAction(evt.detail.button, !!settings?.buttonShortcuts);
+            if (!action) return;
+            revealRef.current("shortcut");
+            logEvent("INFO", "player shortcut", { button: evt.detail.button, action, appid: current?.appid });
+            if (action === "pause") togglePause();
+            else step(action);
+          }}
           onOptionsButton={() => exitRef.current("Y")}
           onMenuButton={() => exitRef.current("menu")}
           onGamepadDirection={() => revealRef.current("dpad")}

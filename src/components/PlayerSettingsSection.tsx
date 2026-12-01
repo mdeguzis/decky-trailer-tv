@@ -54,6 +54,14 @@ export function PlayerSettingsSection() {
         />
       </PanelSectionRow>
       <PanelSectionRow>
+        <ToggleField
+          label="Button shortcuts"
+          description="L1 or L2 plays the previous trailer, R1 or R2 the next, and X pauses or plays. With this off, X closes the screensaver."
+          checked={settings.buttonShortcuts}
+          onChange={(v) => void update({ buttonShortcuts: v })}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
         <DropdownItem
           label="Controls position"
           rgOptions={CONTROLS_POSITION_OPTIONS}
