@@ -15,7 +15,7 @@ import {
   truncateTitle,
 } from "../lib/playerLayout";
 import { openStorePage } from "../lib/steamStore";
-import { VOLUME_POPUP_MS, clampVolume, isDoublePress, stepVolume } from "../lib/volume";
+import { VOLUME_POPUP_MS, clampVolume, stepVolume } from "../lib/volume";
 import {
   getPlaylist,
   getSettings,
@@ -199,13 +199,13 @@ export function TrailerPlayer() {
   // reload the clip (the hls effect depends on settings); saved as "audio".
   const [muted, setMuted] = useState(true);
   const mutedRef = useRef(true);
-  // Volume 0-100 (saved as "volume"); the popup over the speaker button shows it.
+  // Volume 0-100 (saved as "volume"). With the speaker button highlighted,
+  // up/down change it and bring up the slider; a press mutes or unmutes.
   const [volume, setVolume] = useState(100);
   const volumeRef = useRef(100);
   const [volumePopup, setVolumePopup] = useState(false);
   const volumePopupTimerRef = useRef<number | undefined>(undefined);
   const volumeSaveTimerRef = useRef<number | undefined>(undefined);
-  const lastSpeakerPressRef = useRef<number | null>(null);
   const [focusedControl, setFocusedControl] = useState<ControlId | null>(null);
   // Wishlist state of the playing game: null = unknown, and a short notice.
   const [wishlisted, setWishlisted] = useState<boolean | null>(null);
@@ -787,17 +787,6 @@ export function TrailerPlayer() {
     window.clearTimeout(volumePopupTimerRef.current);
     volumePopupTimerRef.current = window.setTimeout(() => setVolumePopup(false), VOLUME_POPUP_MS);
   };
-  // One press shows the volume; a second press right after mutes or unmutes.
-  const pressSpeaker = () => {
-    const now = Date.now();
-    if (isDoublePress(lastSpeakerPressRef.current, now)) {
-      lastSpeakerPressRef.current = null;
-      toggleMute();
-    } else {
-      lastSpeakerPressRef.current = now;
-    }
-    showVolumePopup();
-  };
   const adjustVolume = (dir: "up" | "down") => {
     const before = volumeRef.current;
     const next = stepVolume(before, dir);
@@ -1086,7 +1075,7 @@ export function TrailerPlayer() {
                   adjustVolume(b === GamepadButton.DIR_UP ? "up" : "down");
                 }}
                 onWheel={(e: React.WheelEvent) => adjustVolume(e.deltaY < 0 ? "up" : "down")}
-                onClick={act(pressSpeaker)}
+                onClick={act(toggleMute)}
               >
                 {muted ? <FaVolumeMute /> : <FaVolumeUp />}
               </TtButton>

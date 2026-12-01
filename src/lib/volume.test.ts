@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOUBLE_PRESS_MS, clampVolume, isDoublePress, stepVolume } from "./volume";
+import { clampVolume, stepVolume } from "./volume";
 
 describe("clampVolume", () => {
   it("keeps 0-100 and rounds", () => {
@@ -25,14 +25,5 @@ describe("stepVolume", () => {
   it("snaps an off-grid value to the next step", () => {
     expect(stepVolume(55, "up")).toBe(60);
     expect(stepVolume(55, "down")).toBe(50);
-  });
-});
-
-describe("isDoublePress", () => {
-  it("needs a previous press inside the window", () => {
-    expect(isDoublePress(null, 1000)).toBe(false);
-    expect(isDoublePress(1000, 1000 + DOUBLE_PRESS_MS)).toBe(true);
-    expect(isDoublePress(1000, 1001 + DOUBLE_PRESS_MS)).toBe(false);
-    expect(isDoublePress(2000, 1000)).toBe(false);
   });
 });
