@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
-import { DialogButton, Focusable, Navigation, findSP } from "@decky/ui";
+import { DialogButton, Focusable, GamepadButton, Navigation, findSP, type GamepadEvent } from "@decky/ui";
 import { FaBookmark, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaStepBackward, FaStepForward, FaVolumeMute, FaVolumeUp } from "react-icons/fa";
 import { addToWishlist, isOnWishlist, removeFromWishlist } from "../lib/wishlist";
 import {
@@ -15,6 +15,7 @@ import {
   truncateTitle,
 } from "../lib/playerLayout";
 import { openStorePage } from "../lib/steamStore";
+import { VOLUME_POPUP_MS, clampVolume, isDoublePress, stepVolume } from "../lib/volume";
 import {
   getPlaylist,
   getSettings,
@@ -163,7 +164,11 @@ const storeButton = (focused: boolean): React.CSSProperties => ({
 
 // DialogButton's typings omit onFocus/onBlur, which it passes through.
 const TtButton = DialogButton as React.ComponentType<
-  React.ComponentProps<typeof DialogButton> & { onFocus?: () => void; onBlur?: () => void }
+  React.ComponentProps<typeof DialogButton> & {
+    onFocus?: () => void;
+    onBlur?: () => void;
+    onWheel?: (e: React.WheelEvent) => void;
+  }
 >;
 
 // Ignore input for a moment after launch so the button/tap that started the
@@ -194,6 +199,13 @@ export function TrailerPlayer() {
   // reload the clip (the hls effect depends on settings); saved as "audio".
   const [muted, setMuted] = useState(true);
   const mutedRef = useRef(true);
+  // Volume 0-100 (saved as "volume"); the popup over the speaker button shows it.
+  const [volume, setVolume] = useState(100);
+  const volumeRef = useRef(100);
+  const [volumePopup, setVolumePopup] = useState(false);
+  const volumePopupTimerRef = useRef<number | undefined>(undefined);
+  const volumeSaveTimerRef = useRef<number | undefined>(undefined);
+  const lastSpeakerPressRef = useRef<number | null>(null);
   const [focusedControl, setFocusedControl] = useState<ControlId | null>(null);
   // Wishlist state of the playing game: null = unknown, and a short notice.
   const [wishlisted, setWishlisted] = useState<boolean | null>(null);
@@ -426,6 +438,8 @@ export function TrailerPlayer() {
         setSettings(s);
         mutedRef.current = !s.audio;
         setMuted(!s.audio);
+        volumeRef.current = clampVolume(s.volume);
+        setVolume(volumeRef.current);
         pl.forEach((c) => knownAppidsRef.current.add(c.appid));
         setClips(pl);
         hasPinRef.current = lock.has_pin;
@@ -641,6 +655,7 @@ export function TrailerPlayer() {
     }
 
     video.muted = mutedRef.current;
+    video.volume = volumeRef.current / 100;
     void video.play().catch((e) => onError(String(e)));
 
     // Distinct from the optimistic "playing clip" log above: this fires only
@@ -758,6 +773,49 @@ export function TrailerPlayer() {
     saveSettings({ audio: !next }).catch((e) =>
       logEvent("WARNING", "player control: saving audio setting failed", { muted: next, error: String(e) }),
     );
+  };
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(volumePopupTimerRef.current);
+      window.clearTimeout(volumeSaveTimerRef.current);
+    },
+    [],
+  );
+  const showVolumePopup = () => {
+    setVolumePopup(true);
+    window.clearTimeout(volumePopupTimerRef.current);
+    volumePopupTimerRef.current = window.setTimeout(() => setVolumePopup(false), VOLUME_POPUP_MS);
+  };
+  // One press shows the volume; a second press right after mutes or unmutes.
+  const pressSpeaker = () => {
+    const now = Date.now();
+    if (isDoublePress(lastSpeakerPressRef.current, now)) {
+      lastSpeakerPressRef.current = null;
+      toggleMute();
+    } else {
+      lastSpeakerPressRef.current = now;
+    }
+    showVolumePopup();
+  };
+  const adjustVolume = (dir: "up" | "down") => {
+    const before = volumeRef.current;
+    const next = stepVolume(before, dir);
+    volumeRef.current = next;
+    setVolume(next);
+    const v = videoRef.current;
+    if (v) v.volume = next / 100;
+    // Turning it up while muted means you want to hear it.
+    if (dir === "up" && mutedRef.current) toggleMute();
+    showVolumePopup();
+    window.clearTimeout(volumeSaveTimerRef.current);
+    volumeSaveTimerRef.current = window.setTimeout(() => {
+      logEvent("INFO", "player control: volume changed", { volume: volumeRef.current, source: "speaker button d-pad" });
+      saveSettings({ volume: volumeRef.current }).catch((e) =>
+        logEvent("WARNING", "player control: saving volume failed", { volume: volumeRef.current, error: String(e) }),
+      );
+    }, 600);
+    if (before === next) logEvent("DEBUG", "player control: volume at limit", { volume: next, dir });
   };
 
   return (
@@ -949,7 +1007,6 @@ export function TrailerPlayer() {
             ["prev", <FaStepBackward />, () => step("prev")],
             ["pause", paused ? <FaPlay /> : <FaPause />, togglePause],
             ["next", <FaStepForward />, () => step("next")],
-            ["mute", muted ? <FaVolumeMute /> : <FaVolumeUp />, toggleMute],
           ] as [ControlId, React.ReactNode, () => void][]).map(([id, label, onClick]) => (
             <TtButton
               key={id}
@@ -964,6 +1021,77 @@ export function TrailerPlayer() {
               {label}
             </TtButton>
           ))}
+          {showControls && (
+            <div style={{ position: "relative", display: "flex" }}>
+              {volumePopup && (
+                <div
+                  style={{
+                    position: "absolute",
+                    ...(controlsPos.startsWith("top") ? { top: "calc(100% + 14px)" } : { bottom: "calc(100% + 14px)" }),
+                    left: "50%",
+                    transform: "translateX(-50%)",
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "8px 6px",
+                    borderRadius: 6,
+                    background: STEAM.bar,
+                    border: `1px solid ${STEAM.barBorder}`,
+                    boxShadow: "0 4px 16px rgba(0,0,0,0.6)",
+                    pointerEvents: "none",
+                  }}
+                >
+                  <div
+                    style={{
+                      position: "relative",
+                      width: 8,
+                      height: 90,
+                      borderRadius: 4,
+                      background: STEAM.button,
+                      overflow: "hidden",
+                    }}
+                  >
+                    <div
+                      style={{
+                        position: "absolute",
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: `${volume}%`,
+                        background: muted ? "#67707b" : STEAM_BLUE,
+                      }}
+                    />
+                  </div>
+                  <div style={{ fontSize: 12, color: "#dcdedf", minWidth: 34, textAlign: "center" }}>
+                    {muted ? "Muted" : `${volume}%`}
+                  </div>
+                </div>
+              )}
+              <TtButton
+                style={iconButton(focusedControl === "mute")}
+                onFocus={() => {
+                  setFocusedControl("mute");
+                  revealRef.current("focus");
+                }}
+                onBlur={() => {
+                  setFocusedControl((f) => (f === "mute" ? null : f));
+                  setVolumePopup(false);
+                }}
+                onGamepadDirection={(evt: GamepadEvent) => {
+                  const b = evt.detail.button;
+                  if (b !== GamepadButton.DIR_UP && b !== GamepadButton.DIR_DOWN) return;
+                  evt.stopPropagation();
+                  revealRef.current("dpad");
+                  adjustVolume(b === GamepadButton.DIR_UP ? "up" : "down");
+                }}
+                onWheel={(e: React.WheelEvent) => adjustVolume(e.deltaY < 0 ? "up" : "down")}
+                onClick={act(pressSpeaker)}
+              >
+                {muted ? <FaVolumeMute /> : <FaVolumeUp />}
+              </TtButton>
+            </div>
+          )}
         </Focusable>
       )}
       {clips.length === 0 && (

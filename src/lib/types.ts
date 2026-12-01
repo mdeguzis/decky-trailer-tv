@@ -18,6 +18,7 @@ export interface Settings {
   enabled: boolean;
   source: TrailerSource;
   audio: boolean;
+  volume: number;
   idleSeconds: number;
   customIdleSeconds: number;
   debug: boolean;

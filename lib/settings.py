@@ -11,6 +11,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "enabled": True,         # master on/off; off pauses the auto-trigger
     "source": "popular",     # latest | popular | trending | random | tags | foryou
     "audio": False,          # muted by default; a TV screensaver shouldn't blare
+    "volume": 100,           # 0-100, set from the player bar's speaker button
     "idleSeconds": 120,      # fallback when Steam's power settings can't be read
     "customIdleSeconds": 0,  # 0 = follow Steam; else 5-60 min (see clamp_custom_idle)
     "debug": False,          # show the live status/stats panel in the QAM
@@ -75,6 +76,17 @@ def clamp_custom_idle(value: Any) -> int:
     return max(CUSTOM_IDLE_MIN_SECONDS, min(seconds, CUSTOM_IDLE_MAX_SECONDS))
 
 
+def clamp_volume(value: Any) -> int:
+    """Player volume as a whole percent, 0-100; junk falls back to 100."""
+    if isinstance(value, bool):
+        return 100
+    try:
+        volume = int(value)
+    except (TypeError, ValueError):
+        return 100
+    return max(0, min(volume, 100))
+
+
 def load_settings(path: Path) -> dict[str, Any]:
     """Return saved settings merged over defaults; defaults if file is absent/corrupt."""
     merged = dict(DEFAULT_SETTINGS)
@@ -89,6 +101,7 @@ def load_settings(path: Path) -> dict[str, Any]:
     # Older versions allowed 15s steps from 15s; lift those to the new minimum.
     merged["customIdleSeconds"] = clamp_custom_idle(merged["customIdleSeconds"])
     merged["tags"] = clean_tags(merged["tags"])
+    merged["volume"] = clamp_volume(merged["volume"])
     if merged["controlsPosition"] not in CONTROLS_POSITIONS:
         merged["controlsPosition"] = "bottom-right"
     # autoHideControls (on/off) became controlsIdle; off meant keep them shown.
@@ -115,6 +128,7 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
             current[key] = partial[key]
     current["customIdleSeconds"] = clamp_custom_idle(current["customIdleSeconds"])
     current["tags"] = clean_tags(current["tags"])
+    current["volume"] = clamp_volume(current["volume"])
     if current["controlsPosition"] not in CONTROLS_POSITIONS:
         current["controlsPosition"] = "bottom-right"
     if current["controlsIdle"] not in CONTROLS_IDLE_MODES:

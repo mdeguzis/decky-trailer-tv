@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from lib.settings import DEFAULT_SETTINGS, clamp_custom_idle, load_settings, save_settings
+from lib.settings import DEFAULT_SETTINGS, clamp_custom_idle, clamp_volume, load_settings, save_settings
 
 
 def test_load_returns_defaults_when_missing(tmp_path):
@@ -88,3 +88,18 @@ def test_title_idle_defaults_to_show_and_validates(tmp_path):
     assert load_settings(path)["titleIdle"] == "show"
     assert save_settings(path, {"titleIdle": "fade"})["titleIdle"] == "fade"
     assert save_settings(path, {"titleIdle": "spin"})["titleIdle"] == "show"
+
+
+@pytest.mark.parametrize("value,expected", [
+    (0, 0), (55, 55), (100, 100), (140, 100), (-3, 0), ("70", 70), ("junk", 100), (None, 100), (True, 100),
+])
+def test_clamp_volume(value, expected):
+    assert clamp_volume(value) == expected
+
+
+def test_volume_saved_and_clamped(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["volume"] == 100
+    assert save_settings(path, {"volume": 250})["volume"] == 100
+    save_settings(path, {"volume": 40})
+    assert load_settings(path)["volume"] == 40
