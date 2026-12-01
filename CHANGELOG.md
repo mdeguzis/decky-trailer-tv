@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-12-01
+
+### Added
+- A speaker button at the right end of the player controls mutes or unmutes.
+  D-pad up and down change the volume from anywhere and show a small slider
+  without bringing up the controls. The volume is remembered.
+- Button shortcuts (Settings > Player, off by default): L1 or L2 plays the
+  previous trailer, R1 or R2 the next, and X pauses or plays. They work without
+  bringing up the controls and flash a small player icon in the bottom right.
+  With them on, X no longer closes the screensaver, so use B.
+- Show review rating (Settings > Player, off by default): Steam's overall user
+  review rating, like Very Positive (92%), in small blue text above the title.
+- Show up next (Settings > Player, off by default): the next game's name, just
+  above the player controls.
+- Info text size picks Small, Medium or Large for the rating and up next text.
+
+### Changed
+- With the player controls up, B puts them away and a second B closes the
+  screensaver.
+- The selected button is no longer highlighted while the controls are hidden or
+  faded.
+
+### Fixed
+- Check for Updates finds a new build on the first click. GitHub could answer
+  with a cached copy for up to a minute after a release.
+
 ## [0.9.5] - 2026-11-29
 
 ### Added
