@@ -130,18 +130,12 @@ export function reviewText(review: { label: string; percent: number | null }): s
 /** Longest game name the "Up next" line shows before cutting it with "...". */
 export const UP_NEXT_MAX_CHARS = 48;
 
-/**
- * The "Up next" lines over the player controls: the next game's name and the
- * playing trailer's position ("4/67"). No "Up next" line with fewer than two
- * clips, nothing at all with none.
- */
-export function upNextLines(names: string[], index: number): string[] {
+/** "Up next: <next game>" over the player controls; null with fewer than two clips. */
+export function upNextText(names: string[], index: number): string | null {
   const total = names.length;
-  if (total === 0) return [];
+  if (total < 2) return null;
   const at = ((index % total) + total) % total;
-  const position = `${at + 1}/${total}`;
-  if (total < 2) return [position];
   const next = names[(at + 1) % total].trim();
   const cut = next.length > UP_NEXT_MAX_CHARS ? `${next.slice(0, UP_NEXT_MAX_CHARS - 3).trimEnd()}...` : next;
-  return [`Up next: ${cut}`, position];
+  return `Up next: ${cut}`;
 }

@@ -65,7 +65,7 @@ export function PlayerSettingsSection() {
       <PanelSectionRow>
         <ToggleField
           label="Show up next"
-          description="The next game and where you are in the playlist, like 4/67, above the player controls."
+          description="The next game's name, just above the player controls."
           checked={settings.showUpNext}
           onChange={(v) => void update({ showUpNext: v })}
         />

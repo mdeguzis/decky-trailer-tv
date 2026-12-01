@@ -41,7 +41,7 @@ import {
 } from "../lib/steamPower";
 import type { Settings, TrailerClip } from "../lib/types";
 import { getBuildStatus, getPlaylistInfo, type BuildStatus, type PlaylistInfo } from "../lib/backend";
-import { playlistInfoLines, preloadLines, reviewText, upNextLines, waitingText } from "../lib/playlistInfo";
+import { playlistInfoLines, preloadLines, reviewText, upNextText, waitingText } from "../lib/playlistInfo";
 
 // While there is nothing to play, check for new clips every second so a fresh
 // build (For you, a new tag pick) starts within ~1s of its first batch instead
@@ -981,32 +981,6 @@ export function TrailerPlayer() {
           ))}
         </div>
       )}
-      {settings?.showUpNext && showControls && (
-        // Up next + playlist position, just inside the control bar (above it
-        // at the bottom, below it at the top). Shows and hides with the bar.
-        <div
-          style={{
-            position: "absolute",
-            ...noteOffsets(controlsPos),
-            textAlign: controlsPos === "top-left" ? "left" : "right",
-            opacity: barVisible ? 1 : idleOpacity(idleMode),
-            transition: "opacity 200ms ease",
-            color: "#66c0f4",
-            fontSize: reviewFontSize(settings.reviewRatingSize),
-            fontWeight: 600,
-            lineHeight: 1.3,
-            textShadow: INFO_OUTLINE,
-            pointerEvents: "none",
-          }}
-        >
-          {upNextLines(
-            clips.map((c) => c.name),
-            index,
-          ).map((line, i) => (
-            <div key={i}>{line}</div>
-          ))}
-        </div>
-      )}
       {wishlistNote && (
         <div
           style={{
@@ -1166,6 +1140,37 @@ export function TrailerPlayer() {
             boxShadow: "0 4px 16px rgba(0,0,0,0.6)",
           }}
         >
+          {settings?.showUpNext && showControls && upNextText(clips.map((c) => c.name), index) && (
+            // Up next, left-aligned just outside the bar (above it at the
+            // bottom, below it at the top). Inside the bar so it shows, fades
+            // and hides with it.
+            <div
+              style={{
+                position: "absolute",
+                left: 0,
+                ...(controlsPos.startsWith("top") ? { top: "calc(100% + 6px)" } : { bottom: "calc(100% + 6px)" }),
+                whiteSpace: "nowrap",
+                // At most a little wider than the bar, so a long name can't
+                // run off the screen edge next to a right-side bar.
+                maxWidth: "calc(100% + 30px)",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                // Room for the 1px outline, which overflow: hidden would clip.
+                padding: "1px 2px",
+                marginLeft: -2,
+                color: "#66c0f4",
+                fontSize: reviewFontSize(settings.reviewRatingSize),
+                fontWeight: 600,
+                textShadow: INFO_OUTLINE,
+                pointerEvents: "none",
+              }}
+            >
+              {upNextText(
+                clips.map((c) => c.name),
+                index,
+              )}
+            </div>
+          )}
           {showStore && (
             <TtButton
               style={storeButton(highlighted === "store")}

@@ -133,21 +133,21 @@ describe("reviewText", () => {
   });
 });
 
-import { UP_NEXT_MAX_CHARS, upNextLines } from "./playlistInfo";
+import { UP_NEXT_MAX_CHARS, upNextText } from "./playlistInfo";
 
-describe("upNextLines", () => {
-  it("names the next game and the position", () => {
-    expect(upNextLines(["A", "B", "C"], 0)).toEqual(["Up next: B", "1/3"]);
+describe("upNextText", () => {
+  it("names the next game", () => {
+    expect(upNextText(["A", "B", "C"], 0)).toBe("Up next: B");
   });
   it("wraps from the last clip to the first", () => {
-    expect(upNextLines(["A", "B", "C"], 2)).toEqual(["Up next: A", "3/3"]);
+    expect(upNextText(["A", "B", "C"], 2)).toBe("Up next: A");
   });
-  it("shows only the position with one clip, nothing with none", () => {
-    expect(upNextLines(["A"], 0)).toEqual(["1/1"]);
-    expect(upNextLines([], 0)).toEqual([]);
+  it("is null with fewer than two clips", () => {
+    expect(upNextText(["A"], 0)).toBeNull();
+    expect(upNextText([], 0)).toBeNull();
   });
   it("cuts long names", () => {
-    const line = upNextLines(["A", "x".repeat(80)], 0)[0];
+    const line = upNextText(["A", "x".repeat(80)], 0)!;
     expect(line.endsWith("...")).toBe(true);
     expect(line.length).toBeLessThanOrEqual("Up next: ".length + UP_NEXT_MAX_CHARS);
   });

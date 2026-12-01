@@ -38,7 +38,7 @@ handles its own display. The plugin just keeps playing trailers until you press 
 | Start after idle | 0 follows Steam's dim timeout. Otherwise 5 to 60 minutes |
 | Button shortcuts | Settings > Player. Off by default. L1 or L2 plays the previous trailer, R1 or R2 the next, and X pauses or plays instead of closing the screensaver. They work without bringing up the controls |
 | Show review rating | Settings > Player. Off by default. Steam's overall user review rating, like Very Positive (92%), in small blue text above the game title. It shows, fades or hides along with the player controls |
-| Show up next | Settings > Player. Off by default. The next game and your place in the playlist (like 4/67) in the same blue text, above the player controls. "Info text size" picks Small, Medium (default) or Large for both |
+| Show up next | Settings > Player. Off by default. The next game's name in the same blue text, just above the player controls. "Info text size" picks Small, Medium (default) or Large for both |
 
 ## Content controls
 
