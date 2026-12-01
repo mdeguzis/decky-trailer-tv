@@ -34,7 +34,7 @@ handles its own display. The plugin just keeps playing trailers until you press 
 |---|---|
 | Enabled | Master on/off toggle |
 | Trailers | Source: Latest, Popular, Trending, Random, Tags, or For you. Tags opens a picker for up to 10 Steam tags; For you uses your public wishlist and owned games played under an hour |
-| Play audio | Muted by default (a screensaver probably should not blare) |
+| Play audio | Muted by default (a screensaver probably should not blare). The speaker button on the player bar flips it too |
 | Start after idle | 0 follows Steam's dim timeout. Otherwise 5 to 60 minutes |
 
 ## Content controls

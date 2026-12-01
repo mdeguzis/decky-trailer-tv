@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import { DialogButton, Focusable, Navigation, findSP } from "@decky/ui";
-import { FaBookmark, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaStepBackward, FaStepForward } from "react-icons/fa";
+import { FaBookmark, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaStepBackward, FaStepForward, FaVolumeMute, FaVolumeUp } from "react-icons/fa";
 import { addToWishlist, isOnWishlist, removeFromWishlist } from "../lib/wishlist";
 import {
   barOffsets,
@@ -24,6 +24,7 @@ import {
   stopKeepAwake,
   recordPlayedClip,
   logEvent,
+  setSettings as saveSettings,
 } from "../lib/backend";
 import {
   startControllerActivity,
@@ -105,7 +106,7 @@ const controlButton = (focused: boolean): React.CSSProperties => ({
   boxShadow: focused ? "0 0 0 2px #1a9fff" : "none",
 });
 
-type ControlId = "prev" | "pause" | "next" | "store" | "wishlist";
+type ControlId = "prev" | "pause" | "next" | "mute" | "store" | "wishlist";
 
 // Steam store's blue wishlist button (btnv6_blue_hoverfade).
 const wishlistButton = (focused: boolean): React.CSSProperties => ({
@@ -189,6 +190,10 @@ export function TrailerPlayer() {
   const revealRef = useRef<(source: string) => void>(() => {});
   const exitRef = useRef<(source: string) => void>(() => {});
   const [paused, setPaused] = useState(false);
+  // Sound on/off from the bar. Kept out of `settings` so toggling it doesn't
+  // reload the clip (the hls effect depends on settings); saved as "audio".
+  const [muted, setMuted] = useState(true);
+  const mutedRef = useRef(true);
   const [focusedControl, setFocusedControl] = useState<ControlId | null>(null);
   // Wishlist state of the playing game: null = unknown, and a short notice.
   const [wishlisted, setWishlisted] = useState<boolean | null>(null);
@@ -419,6 +424,8 @@ export function TrailerPlayer() {
       try {
         const [pl, s, lock] = await Promise.all([getPlaylist(false), getSettings(), getLockScreenSettings()]);
         setSettings(s);
+        mutedRef.current = !s.audio;
+        setMuted(!s.audio);
         pl.forEach((c) => knownAppidsRef.current.add(c.appid));
         setClips(pl);
         hasPinRef.current = lock.has_pin;
@@ -633,7 +640,7 @@ export function TrailerPlayer() {
       return;
     }
 
-    video.muted = !(settings?.audio ?? false);
+    video.muted = mutedRef.current;
     void video.play().catch((e) => onError(String(e)));
 
     // Distinct from the optimistic "playing clip" log above: this fires only
@@ -739,6 +746,18 @@ export function TrailerPlayer() {
     if (v.paused) void v.play().catch((e) => logEvent("WARNING", "player control: play failed", { error: String(e) }));
     else v.pause();
     logEvent("INFO", "player control: pause toggled", { pausedBefore: v.paused, appid: current?.appid });
+  };
+
+  const toggleMute = () => {
+    const v = videoRef.current;
+    const next = !mutedRef.current;
+    mutedRef.current = next;
+    setMuted(next);
+    if (v) v.muted = next;
+    logEvent("INFO", "player control: sound toggled", { muted: next, appid: current?.appid, source: "control bar" });
+    saveSettings({ audio: !next }).catch((e) =>
+      logEvent("WARNING", "player control: saving audio setting failed", { muted: next, error: String(e) }),
+    );
   };
 
   return (
@@ -930,6 +949,7 @@ export function TrailerPlayer() {
             ["prev", <FaStepBackward />, () => step("prev")],
             ["pause", paused ? <FaPlay /> : <FaPause />, togglePause],
             ["next", <FaStepForward />, () => step("next")],
+            ["mute", muted ? <FaVolumeMute /> : <FaVolumeUp />, toggleMute],
           ] as [ControlId, React.ReactNode, () => void][]).map(([id, label, onClick]) => (
             <TtButton
               key={id}
