@@ -238,8 +238,15 @@ export function TrailerPlayer() {
   };
   const traceInputRef = useRef(traceInput);
   traceInputRef.current = traceInput;
+  // Set while the player gives the bar focus itself on start (see the
+  // initial-focus effect); that focus isn't input and must not show the bar.
+  const initialFocusRef = useRef(false);
   const softRevealRef = useRef<(source: string) => void>(() => {});
   softRevealRef.current = (source: string) => {
+    if (source === "focus" && initialFocusRef.current) {
+      initialFocusRef.current = false;
+      return;
+    }
     if (source === "focus") traceInputRef.current("focus");
     window.clearTimeout(softRevealTimerRef.current);
     softRevealTimerRef.current = window.setTimeout(() => {
@@ -768,6 +775,36 @@ export function TrailerPlayer() {
   const idleMode: ControlsIdle = settings?.controlsIdle ?? "hide";
   const titleIdle: ControlsIdle = settings?.titleIdle ?? "show";
   const showStore = !!settings?.showStoreLink && !!current;
+  const hasBar = showControls || showStore;
+
+  // Put Steam's focus on the bar as soon as it exists. Without it nothing has
+  // focus when the screensaver starts, so Steam spends the first press on
+  // focusing the bar: an R1 to skip only brought the controls up and didn't
+  // skip (Bazzite 2026-12-02, input trace showed focus + controller and no
+  // button). DOM focus() moves Steam's gamepad focus too (its nodes follow
+  // OnDOMFocus; checked over CEF the same day).
+  const initialFocusDoneRef = useRef(false);
+  useEffect(() => {
+    if (!hasBar || initialFocusDoneRef.current) return;
+    const btn = barRef.current?.querySelector("button") as HTMLButtonElement | null;
+    if (!btn) {
+      logEvent("DEBUG", "player initial focus: no bar button yet", {});
+      return;
+    }
+    initialFocusDoneRef.current = true;
+    initialFocusRef.current = true;
+    try {
+      btn.focus({ preventScroll: true });
+      logEvent("INFO", "player initial focus set", { button: btn.textContent?.trim().slice(0, 20) || btn.className.slice(0, 30) });
+    } catch (e) {
+      initialFocusRef.current = false;
+      logEvent("WARNING", "player initial focus failed", { error: String(e) });
+    }
+    // If focus() didn't fire onFocus, don't let the flag eat a real focus later.
+    window.setTimeout(() => {
+      initialFocusRef.current = false;
+    }, 500);
+  }, [hasBar]);
   // Steam keeps focus on a button while the bar is hidden or faded (it needs
   // it for B and the D-pad), but the highlight only shows while the bar is up
   // (with "Stay visible", until B puts the controls away).
