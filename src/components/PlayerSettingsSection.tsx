@@ -31,7 +31,7 @@ export function PlayerSettingsSection() {
       <PanelSectionRow>
         <DropdownItem
           label="Player controls when idle"
-          description="The D-pad or A brings the player's buttons up; after a few seconds they hide, fade, or stay. B puts them away, and B again closes the screensaver."
+          description="The D-pad or A brings the player's buttons up; after a few seconds they hide, fade, or stay. B puts them away, and B again closes the screensaver. D-pad up and down change the volume, and clicking the right stick (R3) mutes or unmutes."
           rgOptions={CONTROLS_IDLE_OPTIONS}
           selectedOption={settings.controlsIdle ?? "hide"}
           onChange={(o) => void update({ controlsIdle: o.data as ControlsIdle })}
