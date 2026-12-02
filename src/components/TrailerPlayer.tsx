@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import { DialogButton, Focusable, GamepadButton, Navigation, findSP, type GamepadEvent } from "@decky/ui";
-import { FaBookmark, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaStepBackward, FaStepForward, FaVolumeMute, FaVolumeUp } from "react-icons/fa";
+import { FaBan, FaBookmark, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaStepBackward, FaStepForward, FaVolumeMute, FaVolumeUp } from "react-icons/fa";
 import { addToWishlist, isOnWishlist, removeFromWishlist } from "../lib/wishlist";
 import {
   barOffsets,
@@ -60,7 +60,7 @@ const HOTKEY_FLASH_MS = 900;
 const INPUT_TRACE_LIMIT = 20;
 const HOTKEY_FLASH_CSS =
   "@keyframes ttv-flash { 0% { opacity: 0; transform: scale(0.85); } 15% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }";
-type HotkeyIcon = "prev" | "next" | "pause" | "play";
+type HotkeyIcon = "prev" | "next" | "pause" | "play" | "muted" | "unmuted";
 
 const UINPUT_NUDGE_MS = 5000;
 
@@ -841,13 +841,13 @@ export function TrailerPlayer() {
     logEvent("INFO", "player control: pause toggled", { pausedBefore: v.paused, appid: current?.appid });
   };
 
-  const toggleMute = () => {
+  const toggleMute = (source = "control bar") => {
     const v = videoRef.current;
     const next = !mutedRef.current;
     mutedRef.current = next;
     setMuted(next);
     if (v) v.muted = next;
-    logEvent("INFO", "player control: sound toggled", { muted: next, appid: current?.appid, source: "control bar" });
+    logEvent("INFO", "player control: sound toggled", { muted: next, appid: current?.appid, source });
     saveSettings({ audio: !next }).catch((e) =>
       logEvent("WARNING", "player control: saving audio setting failed", { muted: next, error: String(e) }),
     );
@@ -874,7 +874,7 @@ export function TrailerPlayer() {
     const v = videoRef.current;
     if (v) v.volume = next / 100;
     // Turning it up while muted means you want to hear it.
-    if (dir === "up" && mutedRef.current) toggleMute();
+    if (dir === "up" && mutedRef.current) toggleMute("volume up");
     showVolumePopup();
     window.clearTimeout(volumeSaveTimerRef.current);
     volumeSaveTimerRef.current = window.setTimeout(() => {
@@ -1065,6 +1065,14 @@ export function TrailerPlayer() {
           {hotkeyFlash.icon === "next" && <FaStepForward />}
           {hotkeyFlash.icon === "pause" && <FaPause />}
           {hotkeyFlash.icon === "play" && <FaPlay />}
+          {hotkeyFlash.icon === "unmuted" && <FaVolumeUp />}
+          {hotkeyFlash.icon === "muted" && (
+            // A speaker under a "no" sign: a circle with a line through it.
+            <span style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", width: 48, height: 48 }}>
+              <FaVolumeUp style={{ fontSize: 26 }} />
+              <FaBan style={{ position: "absolute", inset: 0, width: "100%", height: "100%", color: "#ff5c5c" }} />
+            </span>
+          )}
         </div>
       )}
       {/* Volume slider: its own element so D-pad up/down can show it without
@@ -1145,11 +1153,16 @@ export function TrailerPlayer() {
             quietInputAtRef.current = Date.now();
             logEvent("INFO", "player shortcut", { button: evt.detail.button, action, appid: current?.appid });
             const icon: HotkeyIcon =
-              action === "pause" ? (videoRef.current?.paused ? "play" : "pause") : action;
+              action === "pause"
+                ? videoRef.current?.paused ? "play" : "pause"
+                : action === "mute"
+                  ? mutedRef.current ? "unmuted" : "muted"
+                  : action;
             setHotkeyFlash({ icon, key: Date.now() });
             window.clearTimeout(hotkeyFlashTimerRef.current);
             hotkeyFlashTimerRef.current = window.setTimeout(() => setHotkeyFlash(null), HOTKEY_FLASH_MS);
             if (action === "pause") togglePause();
+            else if (action === "mute") toggleMute("R3");
             else step(action);
           }}
           onOptionsButton={() => exitRef.current("Y")}

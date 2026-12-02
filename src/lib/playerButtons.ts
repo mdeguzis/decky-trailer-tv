@@ -1,13 +1,16 @@
 // Optional controller shortcuts on the player (Settings > Player > Button
 // shortcuts): L1/L2 previous trailer, R1/R2 next, X pause or play. With them
-// off, X keeps closing the screensaver like B and Y. Pure so it can be tested.
-// D-pad up/down change the volume (see TrailerPlayer).
+// off, X keeps closing the screensaver like B and Y. Clicking the right stick
+// (R3) mutes or unmutes whether or not shortcuts are on, since R3 does nothing
+// else on the player. Pure so it can be tested. D-pad up/down change the
+// volume (see TrailerPlayer).
 
 import { GamepadButton } from "@decky/ui";
 
-export type ShortcutAction = "prev" | "next" | "pause";
+export type ShortcutAction = "prev" | "next" | "pause" | "mute";
 
 export function shortcutAction(button: number, enabled: boolean): ShortcutAction | null {
+  if (button === GamepadButton.RSTICK_CLICK) return "mute";
   if (!enabled) return null;
   switch (button) {
     case GamepadButton.BUMPER_LEFT:
