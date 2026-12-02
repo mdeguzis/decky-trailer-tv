@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.1] - 2026-12-02
+
+### Fixed
+- If a Bluetooth controller went to sleep while the screensaver was playing,
+  waking it left the player ignoring it. You'd hear Steam's navigation sounds,
+  but the controls never came up. The player now picks the controller back up
+  when it reconnects.
+- The first time you open a store page after Steam or Decky restarts, Steam
+  can open a blank page before the real one. B from the store page went back
+  to that blank page and stuck there. The store page now loads in place of the
+  blank one, and backing out returns to where you were.
+
 ## [0.10.0] - 2026-12-01
 
 ### Added
