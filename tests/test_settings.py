@@ -83,6 +83,13 @@ def test_controls_position_defaults_and_rejects_junk(tmp_path):
     assert save_settings(path, {"controlsPosition": "middle"})["controlsPosition"] == "bottom-right"
 
 
+def test_rating_idle_defaults_to_hide_and_validates(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["ratingIdle"] == "hide"
+    assert save_settings(path, {"ratingIdle": "fade"})["ratingIdle"] == "fade"
+    assert save_settings(path, {"ratingIdle": "spin"})["ratingIdle"] == "hide"
+
+
 def test_title_idle_defaults_to_show_and_validates(tmp_path):
     path = tmp_path / "settings.json"
     assert load_settings(path)["titleIdle"] == "show"

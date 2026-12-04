@@ -57,11 +57,22 @@ export function PlayerSettingsSection() {
       <PanelSectionRow>
         <ToggleField
           label="Show review rating"
-          description="Steam's overall user review rating, like Very Positive (92%), above the game title. It shows and hides with the player controls."
+          description="Steam's overall user review rating, like Very Positive (92%), above the game title."
           checked={settings.showReviewRating}
           onChange={(v) => void update({ showReviewRating: v })}
         />
       </PanelSectionRow>
+      {settings.showReviewRating && (
+        <PanelSectionRow>
+          <DropdownItem
+            label="Review rating when idle"
+            description="Comes back with the controls when you press the D-pad or A."
+            rgOptions={CONTROLS_IDLE_OPTIONS}
+            selectedOption={settings.ratingIdle ?? "hide"}
+            onChange={(o) => void update({ ratingIdle: o.data as ControlsIdle })}
+          />
+        </PanelSectionRow>
+      )}
       <PanelSectionRow>
         <ToggleField
           label="Show up next"
