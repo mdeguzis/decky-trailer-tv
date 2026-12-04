@@ -16,6 +16,7 @@ import {
   truncateTitle,
 } from "../lib/playerLayout";
 import { openStorePage } from "../lib/steamStore";
+import { beginStoreVisit, resumeIndex, takeStoreVisit, type StoreVisit } from "../lib/storeVisit";
 import { CONTROLLER_REVEAL_DELAY_MS, isQuietInput, shortcutAction } from "../lib/playerButtons";
 import { VOLUME_POPUP_MS, clampVolume, stepVolume } from "../lib/volume";
 import {
@@ -202,6 +203,8 @@ export function TrailerPlayer() {
   const hideTimerRef = useRef<number | undefined>(undefined);
   const idleModeRef = useRef<ControlsIdle>("hide");
   const titleIdleRef = useRef<ControlsIdle>("show");
+  // Review rating when idle; "show" when the rating is off so it never keeps the timer alive.
+  const ratingIdleRef = useRef<ControlsIdle>("show");
   const revealRef = useRef<(source: string) => void>(() => {});
   const exitRef = useRef<(source: string) => void>(() => {});
   const [paused, setPaused] = useState(false);
@@ -241,6 +244,8 @@ export function TrailerPlayer() {
   // Set while the player gives the bar focus itself on start (see the
   // initial-focus effect); that focus isn't input and must not show the bar.
   const initialFocusRef = useRef(false);
+  // Where to pick up after coming back from the store page (openStore).
+  const resumeRef = useRef<StoreVisit | null>(null);
   const softRevealRef = useRef<(source: string) => void>(() => {});
   softRevealRef.current = (source: string) => {
     if (source === "focus" && initialFocusRef.current) {
@@ -512,6 +517,9 @@ export function TrailerPlayer() {
   // Load playlist + settings on mount; the backend may return a partial list while
   // the background fill is running, so we also poll to append new clips as they arrive.
   useEffect(() => {
+    // Back from the store page (see openStore): same session, same trailer.
+    const visit = takeStoreVisit();
+    if (visit) window.__TRAILER_TV_ON_RESUME__?.();
     void (async () => {
       try {
         const [pl, s, lock] = await Promise.all([getPlaylist(false), getSettings(), getLockScreenSettings()]);
@@ -525,10 +533,17 @@ export function TrailerPlayer() {
         hasPinRef.current = lock.has_pin;
         // Start on a random clip so repeated fires don't always begin the same.
         let startIndex = 0;
+        const resumeAt = visit ? resumeIndex(pl, visit) : -1;
         if (!startedRef.current && pl.length > 0) {
           startedRef.current = true;
-          startIndex = Math.floor(Math.random() * pl.length);
+          startIndex = resumeAt >= 0 ? resumeAt : Math.floor(Math.random() * pl.length);
+          if (resumeAt >= 0) resumeRef.current = visit;
           setIndex(startIndex);
+        }
+        if (visit) {
+          logEvent("INFO", "player back from store page", {
+            appid: visit.appid, seconds: Math.round(visit.time), found: resumeAt >= 0, index: resumeAt,
+          });
         }
         logEvent("INFO", "TrailerPlayer mounted", {
           source: s.source,
@@ -598,12 +613,13 @@ export function TrailerPlayer() {
   useEffect(() => {
     idleModeRef.current = settings?.controlsIdle ?? "hide";
     titleIdleRef.current = settings?.titleIdle ?? "show";
-    // Only when neither fades or hides is there nothing to time out.
-    if (idleModeRef.current === "show" && titleIdleRef.current === "show") {
+    ratingIdleRef.current = settings?.showReviewRating ? settings?.ratingIdle ?? "hide" : "show";
+    // Only when nothing fades or hides is there nothing to time out.
+    if (idleModeRef.current === "show" && titleIdleRef.current === "show" && ratingIdleRef.current === "show") {
       barVisibleRef.current = true;
       setBarVisible(true);
     }
-  }, [settings?.controlsIdle, settings?.titleIdle]);
+  }, [settings?.controlsIdle, settings?.titleIdle, settings?.ratingIdle, settings?.showReviewRating]);
 
   // Show the bar and restart its hide timer.
   revealRef.current = (source: string) => {
@@ -613,7 +629,7 @@ export function TrailerPlayer() {
       setBarVisible(true);
       logEvent("DEBUG", "player controls shown", { source });
     }
-    if (idleModeRef.current !== "show" || titleIdleRef.current !== "show") {
+    if (idleModeRef.current !== "show" || titleIdleRef.current !== "show" || ratingIdleRef.current !== "show") {
       hideTimerRef.current = window.setTimeout(() => {
         barVisibleRef.current = false;
         setBarVisible(false);
@@ -736,6 +752,21 @@ export function TrailerPlayer() {
 
     video.muted = mutedRef.current;
     video.volume = volumeRef.current / 100;
+    // Pick up where the store button left this trailer.
+    const resume = resumeRef.current;
+    if (resume && resume.appid === current.appid && resume.time > 1) {
+      resumeRef.current = null;
+      const seek = () => {
+        try {
+          video.currentTime = resume.time;
+          logEvent("INFO", "player resumed trailer position", { appid: current.appid, seconds: Math.round(resume.time) });
+        } catch (e) {
+          logEvent("WARNING", "player resume seek failed", { appid: current.appid, error: String(e) });
+        }
+      };
+      if (video.readyState >= 1) seek();
+      else video.addEventListener("loadedmetadata", seek, { once: true });
+    }
     void video.play().catch((e) => onError(String(e)));
 
     // Distinct from the optimistic "playing clip" log above: this fires only
@@ -855,9 +886,16 @@ export function TrailerPlayer() {
   const openStore = () => {
     if (!current) return;
     const appid = current.appid;
-    logEvent("INFO", "player control: store page", { appid, name: current.name });
-    // Leave the screensaver the same way input does: lock first when a PIN is
-    // set, so the store button can never get past the lock screen.
+    logEvent("INFO", "player control: store page", { appid, name: current.name, onTop: !hasPinRef.current });
+    if (!hasPinRef.current) {
+      // Open the store on top; B from it comes back to this trailer at this
+      // point (the route remounts and resumes from the saved visit).
+      beginStoreVisit({ appid, hlsUrl: current.hls_url, time: videoRef.current?.currentTime ?? 0, at: Date.now() });
+      openStorePage(appid);
+      return;
+    }
+    // With a PIN: leave the screensaver the same way input does, locking
+    // first, so the store button can never get past the lock screen.
     const lock = lockSteamScreen();
     logEvent(lock.ok ? "INFO" : "WARNING", "lock_screen result", { ...lock, via: "store button" });
     // Opening the store right away lost a race: the player route took ~600ms
@@ -975,9 +1013,9 @@ export function TrailerPlayer() {
             <div
               style={{
                 marginBottom: 4,
-                // Above the title so the title keeps its low spot. Follows the
-                // player controls (hide/fade/stay), not the title.
-                opacity: barVisible ? 1 : idleOpacity(idleMode),
+                // Above the title so the title keeps its low spot. Comes up
+                // with the controls; when idle it follows its own setting.
+                opacity: barVisible ? 1 : idleOpacity(settings.ratingIdle ?? "hide"),
                 transition: "opacity 200ms ease",
                 fontSize: reviewFontSize(settings.reviewRatingSize),
                 fontWeight: 600,

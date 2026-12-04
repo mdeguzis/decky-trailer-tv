@@ -38,6 +38,7 @@ export interface Settings {
   controlsIdle: "hide" | "fade" | "show";
   /** Game title when idle; same modes as the controls, shown by default. */
   titleIdle: "hide" | "fade" | "show";
+  ratingIdle: "hide" | "fade" | "show";
   /** Content controls: family-friendly overrides the two below. */
   familyFriendly: boolean;
   /** Steam content descriptor ids to skip (1-5). */

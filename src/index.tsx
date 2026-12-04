@@ -47,6 +47,7 @@ declare global {
     __TRAILER_TV_START__?: () => boolean;
     __TRAILER_TV_STOP__?: () => void;
     __TRAILER_TV_ON_EXIT__?: () => void;
+    __TRAILER_TV_ON_RESUME__?: () => void;
     __TRAILER_TV_IDLE_SECONDS__?: number;
     __TRAILER_TV_STATUS__?: () => TrailerTvStatus;
     __TRAILER_TV_RELOAD__?: () => void;
@@ -205,6 +206,13 @@ function startIdleWatcher() {
   window.__TRAILER_TV_START__ = () => start("manual-global");
   window.__TRAILER_TV_STOP__ = stop;
   window.__TRAILER_TV_ON_EXIT__ = onExit;
+  // The player came back from the store page (B): the same session again.
+  window.__TRAILER_TV_ON_RESUME__ = () => {
+    if (active) return;
+    active = true;
+    lastFiredAt = Date.now();
+    logEvent("INFO", "screensaver resumed after store page", {});
+  };
 
   const domEvents: (keyof WindowEventMap)[] = [
     "keydown",
@@ -307,6 +315,7 @@ function startIdleWatcher() {
     delete window.__TRAILER_TV_START__;
     delete window.__TRAILER_TV_STOP__;
     delete window.__TRAILER_TV_ON_EXIT__;
+    delete window.__TRAILER_TV_ON_RESUME__;
     delete window.__TRAILER_TV_STATUS__;
     delete window.__TRAILER_TV_RELOAD__;
     delete window.__TRAILER_TV_STEAM_SCREENSAVER__;
