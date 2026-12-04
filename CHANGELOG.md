@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-12-04
+
+### Added
+- Click the right stick (R3) on the player to mute or unmute. It works with or
+  without Button shortcuts and flashes a speaker icon in the bottom right, with
+  a red circle and line through it when muting.
+- Review rating when idle (Settings > Player): the review rating now has its
+  own hide, fade or stay setting instead of following the player controls.
+
+### Changed
+- The store button opens the game's store page on top of the screensaver. Press
+  B on the store page and you're back on the same trailer, where it left off.
+  With a Steam PIN set it still locks and closes first.
+
+### Fixed
+- The first shortcut press after the screensaver starts works. A first R1 to
+  skip used to bring the controls up without skipping.
+
 ## [0.10.1] - 2026-12-02
 
 ### Fixed
