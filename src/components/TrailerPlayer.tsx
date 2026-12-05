@@ -24,6 +24,8 @@ import { isInLibrary, openLibraryPage } from "../lib/library";
 import { beginStoreVisit, resumeIndex, takeStoreVisit, type StoreVisit } from "../lib/storeVisit";
 import { CONTROLLER_REVEAL_DELAY_MS, isQuietInput, shortcutAction } from "../lib/playerButtons";
 import { VOLUME_POPUP_MS, clampVolume, stepVolume } from "../lib/volume";
+import { getSystemVolume, setSystemVolume, watchSystemVolume } from "../lib/systemVolume";
+import { findNavSoundPlayer, muteNavSounds } from "../lib/navSounds";
 import { SEEK_STEP_SECONDS, formatTime, progressFraction, seekTarget } from "../lib/timecode";
 import {
   getPlaylist,
@@ -240,6 +242,8 @@ function LibraryIcon() {
 
 // Auto-hide: the bar fades out after this long without input.
 const CONTROLS_HIDE_MS = 3500;
+// Pausing brings the bar up (time code and progress) for a bit longer.
+const PAUSE_REVEAL_MS = 5000;
 
 export function TrailerPlayer() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -254,7 +258,7 @@ export function TrailerPlayer() {
   const barVisibleRef = useRef(false);
   const hideTimerRef = useRef<number | undefined>(undefined);
   const idleModeRef = useRef<ControlsIdle>("hide");
-  const revealRef = useRef<(source: string) => void>(() => {});
+  const revealRef = useRef<(source: string, hideAfterMs?: number) => void>(() => {});
   const exitRef = useRef<(source: string) => void>(() => {});
   const [paused, setPaused] = useState(false);
   // Position and length of the playing trailer, for the time code and progress bar.
@@ -270,6 +274,13 @@ export function TrailerPlayer() {
   const [volumePopup, setVolumePopup] = useState(false);
   const volumePopupTimerRef = useRef<number | undefined>(undefined);
   const volumeSaveTimerRef = useRef<number | undefined>(undefined);
+  // "Volume controls system volume": the output device the slider drives
+  // (null while off or unavailable, which falls back to the video's volume).
+  const systemVolumeDeviceRef = useRef<number | null>(null);
+  const stopSystemVolumeRef = useRef<(() => void) | null>(null);
+  // For the debug overlay: what the volume slider drives, and the nav sounds.
+  const [volumeTarget, setVolumeTarget] = useState("app");
+  const [navSoundsState, setNavSoundsState] = useState("on");
   const [focusedControl, setFocusedControl] = useState<ControlId | null>(null);
   // Last hotkey or D-pad volume press; Steam's controller activity signal
   // that comes with it must not bring the bar up.
@@ -620,6 +631,7 @@ export function TrailerPlayer() {
         setMuted(!s.audio);
         volumeRef.current = clampVolume(s.volume);
         setVolume(volumeRef.current);
+        if (s.systemVolume) void attachSystemVolume();
         pl.forEach((c) => knownAppidsRef.current.add(c.appid));
         setClips(pl);
         hasPinRef.current = lock.has_pin;
@@ -708,7 +720,7 @@ export function TrailerPlayer() {
   // were dropped.
 
   // Show the bar and restart its hide timer.
-  revealRef.current = (source: string) => {
+  revealRef.current = (source: string, hideAfterMs = CONTROLS_HIDE_MS) => {
     window.clearTimeout(hideTimerRef.current);
     if (!barVisibleRef.current) {
       barVisibleRef.current = true;
@@ -719,7 +731,7 @@ export function TrailerPlayer() {
       hideTimerRef.current = window.setTimeout(() => {
         barVisibleRef.current = false;
         setBarVisible(false);
-      }, CONTROLS_HIDE_MS);
+      }, hideAfterMs);
     }
   };
 
@@ -842,7 +854,9 @@ export function TrailerPlayer() {
     }
 
     video.muted = mutedRef.current;
-    video.volume = volumeRef.current / 100;
+    // With system volume on, the video plays at full level and Steam's
+    // output volume does the turning down.
+    video.volume = systemVolumeDeviceRef.current != null ? 1 : volumeRef.current / 100;
     // Pick up where the store button left this trailer.
     const resume = resumeRef.current;
     if (resume && resume.appid === current.appid && resume.time > 1) {
@@ -956,12 +970,34 @@ export function TrailerPlayer() {
   const titleOpacity = barVisible ? 0 : 1;
   const ratingOpacity = barVisible ? 0 : 1;
 
-  // Look up the playing game's wishlist state so the bookmark shows filled.
+  // "Mute navigation sounds": quiet while the player is up, back on close.
+  const muteNav = !!settings?.muteNavSounds;
+  useEffect(() => {
+    if (!muteNav) {
+      setNavSoundsState("on");
+      return;
+    }
+    const found = findNavSoundPlayer();
+    try {
+      const restore = muteNavSounds(found);
+      setNavSoundsState(`muted via ${found!.source}`);
+      return restore;
+    } catch (e) {
+      setNavSoundsState("on, mute failed");
+      logEvent("WARNING", "player: couldn't mute nav sounds, they stay on", { error: String(e) });
+      return;
+    }
+  }, [muteNav]);
+
+  // Look up the playing game's wishlist state so the bookmark shows filled
+  // (and the library / wishlist icon before the title, when that's on).
+  const showOwnershipIcon = !!settings?.showOwnershipIcon;
+  const debugOverlay = !!settings?.debug;
   useEffect(() => {
     setWishlisted(null);
     setWishlistNote(null);
     setInLibrary(false);
-    if (!showStore || !current) return;
+    if ((!showStore && !showOwnershipIcon && !debugOverlay) || !current) return;
     let live = true;
     const appid = current.appid;
     // Already yours: no wishlist lookup, the button opens its library page.
@@ -977,7 +1013,7 @@ export function TrailerPlayer() {
     return () => {
       live = false;
     };
-  }, [showStore, current?.appid]);
+  }, [showStore, showOwnershipIcon, debugOverlay, current?.appid]);
 
   const flashNote = (text: string) => {
     setWishlistNote(text);
@@ -1066,7 +1102,12 @@ export function TrailerPlayer() {
     const v = videoRef.current;
     if (!v) return;
     if (v.paused) void v.play().catch((e) => logEvent("WARNING", "player control: play failed", { error: String(e) }));
-    else v.pause();
+    else {
+      v.pause();
+      // Show where it stopped: the bar with the time code and progress,
+      // hiding again after PAUSE_REVEAL_MS.
+      revealRef.current("pause", PAUSE_REVEAL_MS);
+    }
     logEvent("INFO", "player control: pause toggled", { pausedBefore: v.paused, appid: current?.appid });
   };
 
@@ -1087,9 +1128,38 @@ export function TrailerPlayer() {
       window.clearTimeout(volumePopupTimerRef.current);
       window.clearTimeout(volumeSaveTimerRef.current);
       window.clearTimeout(hotkeyFlashTimerRef.current);
+      stopSystemVolumeRef.current?.();
+      stopSystemVolumeRef.current = null;
     },
     [],
   );
+  // Read Steam's output volume into the slider and follow it (the Deck's
+  // volume buttons and the QAM slider change it too). If Steam's audio API
+  // isn't there, keep the trailer's own volume and say why in the log.
+  async function attachSystemVolume() {
+    try {
+      const sys = await getSystemVolume();
+      systemVolumeDeviceRef.current = sys.deviceId;
+      volumeRef.current = sys.volume;
+      setVolume(sys.volume);
+      const v = videoRef.current;
+      if (v) v.volume = 1;
+      stopSystemVolumeRef.current?.();
+      stopSystemVolumeRef.current = watchSystemVolume(sys.deviceId, (vol) => {
+        volumeRef.current = vol;
+        setVolume(vol);
+      });
+      setVolumeTarget(`system, device ${sys.deviceId}`);
+      logEvent("INFO", "player: volume follows system volume", { ...sys, api: "SteamClient.System.Audio" });
+    } catch (e) {
+      systemVolumeDeviceRef.current = null;
+      setVolumeTarget("app, system unavailable");
+      logEvent("WARNING", "player: system volume unavailable, using the trailer's volume", {
+        error: String(e),
+        volume: volumeRef.current,
+      });
+    }
+  }
   const showVolumePopup = () => {
     setVolumePopup(true);
     window.clearTimeout(volumePopupTimerRef.current);
@@ -1100,12 +1170,28 @@ export function TrailerPlayer() {
     const next = stepVolume(before, dir);
     volumeRef.current = next;
     setVolume(next);
+    const deviceId = systemVolumeDeviceRef.current;
     const v = videoRef.current;
-    if (v) v.volume = next / 100;
+    if (deviceId != null) {
+      if (v) v.volume = 1;
+      setSystemVolume(deviceId, next).catch((e) =>
+        logEvent("WARNING", "player control: setting system volume failed", { deviceId, volume: next, error: String(e) }),
+      );
+    } else if (v) {
+      v.volume = next / 100;
+    }
     // Turning it up while muted means you want to hear it.
     if (dir === "up" && mutedRef.current) toggleMute("volume up");
     showVolumePopup();
     window.clearTimeout(volumeSaveTimerRef.current);
+    if (deviceId != null) {
+      // Steam keeps the system volume; nothing of ours to save.
+      volumeSaveTimerRef.current = window.setTimeout(() => {
+        logEvent("INFO", "player control: volume changed", { volume: volumeRef.current, deviceId, source: "speaker button d-pad", target: "system" });
+      }, 600);
+      if (before === next) logEvent("DEBUG", "player control: volume at limit", { volume: next, dir, target: "system" });
+      return;
+    }
     volumeSaveTimerRef.current = window.setTimeout(() => {
       logEvent("INFO", "player control: volume changed", { volume: volumeRef.current, source: "speaker button d-pad" });
       saveSettings({ volume: volumeRef.current }).catch((e) =>
@@ -1149,6 +1235,13 @@ export function TrailerPlayer() {
           <div>brightness: {brightnessLevel == null ? "?" : `${Math.round(brightnessLevel * 100)}%`}</div>
           <div>backlight: {backlightRatio == null ? "?" : `${Math.round(backlightRatio * 100)}%`}</div>
           <div>dim events: {dimCount}</div>
+          <div>volume: {muted ? "muted" : `${volume}%`} ({volumeTarget})</div>
+          <div>nav sounds: {navSoundsState}</div>
+          <div>
+            owned: {current ? (inLibrary ? "library" : wishlisted === true ? "wishlist" : wishlisted === false ? "no" : "?") : "-"}
+            {current ? ` (app ${current.appid})` : ""}
+          </div>
+          <div>shortcuts: {settings?.buttonShortcuts ? "on" : "off"}</div>
         </div>
       )}
       {current && (
@@ -1190,6 +1283,22 @@ export function TrailerPlayer() {
                 margin: "-4px -6px",
               }}
             >
+              {showOwnershipIcon && (inLibrary || wishlisted === true) && (
+                // Library or wishlist at a glance, the title's size and
+                // outline. Inline so a wrapped title still starts beside it.
+                <span
+                  title={inLibrary ? "In your library" : "On your wishlist"}
+                  style={{
+                    display: "inline-flex",
+                    verticalAlign: "-0.12em",
+                    marginRight: 10,
+                    fontSize: TITLE_FONT_PX,
+                    filter: "drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000)",
+                  }}
+                >
+                  {inLibrary ? <LibraryIcon /> : <FaBookmark />}
+                </span>
+              )}
               {truncateTitle(current.name, TITLE_MAX_CHARS)}
             </div>
           </div>
@@ -1394,7 +1503,8 @@ export function TrailerPlayer() {
             traceInput("button", { button: evt.detail.button });
             const action = shortcutAction(evt.detail.button, !!settings?.buttonShortcuts);
             if (!action) return;
-            // Hotkeys act without flashing the control bar.
+            // Steam's controller activity signal that comes with a hotkey must
+            // not trigger its own reveal; the shortcut reveals below.
             quietInputAtRef.current = Date.now();
             logEvent("INFO", "player shortcut", { button: evt.detail.button, action, appid: current?.appid });
             const icon: HotkeyIcon =
@@ -1406,22 +1516,15 @@ export function TrailerPlayer() {
             setHotkeyFlash({ icon, key: Date.now() });
             window.clearTimeout(hotkeyFlashTimerRef.current);
             hotkeyFlashTimerRef.current = window.setTimeout(() => setHotkeyFlash(null), HOTKEY_FLASH_MS);
+            const pausing = action === "pause" && !videoRef.current?.paused;
             if (action === "pause") togglePause();
             else if (action === "mute") toggleMute("R3");
-            else if (action === "rewind" || action === "forward") {
-              seek(action);
-              // Bring the bar up so the time code and progress show where it landed.
-              revealRef.current("seek");
-            } else {
-              step(action);
-              // Optional: show the controls briefly with a skip (the usual
-              // reveal, so they hide again after CONTROLS_HIDE_MS). Only for
-              // the Hide idle mode while they're hidden; with Fade or Stay
-              // visible they're already on screen.
-              if (settings?.showControlsOnSkip && idleModeRef.current === "hide" && !barVisibleRef.current) {
-                revealRef.current("skip");
-              }
-            }
+            else if (action === "rewind" || action === "forward") seek(action);
+            else step(action);
+            // Every shortcut brings the bar up for a moment so the time code
+            // and progress show what happened (2026-12-05; replaced the "Show
+            // controls on skip" setting). Pausing keeps it up a little longer.
+            revealRef.current(`shortcut ${action}`, pausing ? PAUSE_REVEAL_MS : CONTROLS_HIDE_MS);
           }}
           onOptionsButton={() => exitRef.current("Y")}
           onMenuButton={() => exitRef.current("menu")}

@@ -53,6 +53,12 @@ export interface Settings {
   showStoreLink: boolean;
   buttonShortcuts: boolean;
   showControlsOnSkip: boolean;
+  /** The player's volume slider changes Steam's system volume instead of the video's. */
+  systemVolume: boolean;
+  /** Library or wishlist icon before the game title. */
+  showOwnershipIcon: boolean;
+  /** Silence Steam's navigation sounds while the player is up. */
+  muteNavSounds: boolean;
   showReviewRating: boolean;
   reviewRatingSize: TextSize;
   showUpNext: boolean;
