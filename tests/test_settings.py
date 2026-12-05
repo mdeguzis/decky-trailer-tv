@@ -154,6 +154,29 @@ def test_skip_owned_games_off_by_default_and_saved(tmp_path):
     assert load_settings(path)["skipOwnedGames"] is True
 
 
+def test_skipped_games_saved_and_cleaned(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["skippedGames"] == []
+    saved = save_settings(path, {"skippedGames": [
+        {"appid": 10, "name": "Ten"},
+        {"appid": 10, "name": "Ten again"},
+        {"appid": 0, "name": "bad"},
+        {"appid": True, "name": "bool"},
+        {"appid": 20},
+        {"appid": 30, "name": "x" * 300},
+        "junk",
+    ]})["skippedGames"]
+    assert saved == [{"appid": 10, "name": "Ten"}, {"appid": 20, "name": "App 20"}, {"appid": 30, "name": "x" * 200}]
+    assert load_settings(path)["skippedGames"][0]["appid"] == 10
+    assert save_settings(path, {"skippedGames": "nope"})["skippedGames"] == []
+
+
+def test_skipped_games_capped(tmp_path):
+    path = tmp_path / "settings.json"
+    many = [{"appid": i, "name": str(i)} for i in range(1, 1200)]
+    assert len(save_settings(path, {"skippedGames": many})["skippedGames"]) == 1000
+
+
 def test_hotkeys_default_and_saved(tmp_path):
     path = tmp_path / "settings.json"
     assert load_settings(path)["hotkeys"]["wishlist"] == 4

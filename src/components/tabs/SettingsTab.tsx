@@ -1,4 +1,5 @@
-// Settings tab: the plugin update block, laid out and behaving like
+// General tab (was "Settings"; the player, controls and content settings have
+// their own tabs now): the plugin update block, laid out and behaving like
 // decky-proton-pulse's (GeneralSettingsTab "Plugin Update"):
 //   - header "Check for Updates" with the installed version + commit at right
 //   - one colored status line (up to date / available / progress / error)
@@ -29,8 +30,6 @@ import { triggerReload } from "../../lib/updateReload";
 import { updateView } from "../../lib/updateUi";
 import { showReleaseNotesModal } from "../ReleaseNotesModal";
 import { DebugSection } from "../DebugSection";
-import { PlayerSettingsSection } from "../PlayerSettingsSection";
-import { ContentControlsSection } from "../ContentControlsSection";
 import { RestartNeededRow } from "../RestartNeededRow";
 import { SteamScreensaverNotice } from "../SteamScreensaverNotice";
 
@@ -267,12 +266,6 @@ export function SettingsTab() {
             </DialogButton>
           </Focusable>
         )}
-      </div>
-      <div style={sectionStyle}>
-        <PlayerSettingsSection />
-      </div>
-      <div style={sectionStyle}>
-        <ContentControlsSection />
       </div>
       <div style={sectionStyle}>
         <DebugSection />

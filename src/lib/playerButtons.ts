@@ -1,6 +1,6 @@
 // Controller hotkeys on the player. Each action is bound to the button id
 // Steam's gamepad events carry (GamepadButton), set by pressing the button in
-// Settings > Player > Customize hotkeys, so any button that actually reaches
+// Settings > Controls > Customize hotkeys, so any button that actually reaches
 // the player can be used (a PS4 / PS5 touchpad click if Steam sends one) and
 // one that never does can't be picked.
 // Defaults: L1 previous, R1 next, L2 / R2 jump back / forward

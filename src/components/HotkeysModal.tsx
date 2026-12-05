@@ -1,4 +1,4 @@
-// "Customize hotkeys" (Settings > Player > Button shortcuts). Each action has
+// "Customize hotkeys" (Settings > Controls > Button shortcuts). Each action has
 // a button showing its binding: press it, then press the controller button you
 // want. Whatever button id Steam sends is saved, so only buttons that actually
 // reach the player can be bound (a Deck trackpad click does, at Steam's input
