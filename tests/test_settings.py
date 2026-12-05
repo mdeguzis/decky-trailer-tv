@@ -147,21 +147,35 @@ def test_show_platforms_on_by_default_and_can_be_turned_off(tmp_path):
     assert load_settings(path)["showPlatforms"] is False
 
 
+def test_skip_owned_games_off_by_default_and_saved(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["skipOwnedGames"] is False
+    assert save_settings(path, {"skipOwnedGames": True})["skipOwnedGames"] is True
+    assert load_settings(path)["skipOwnedGames"] is True
+
+
 def test_hotkeys_default_and_saved(tmp_path):
     path = tmp_path / "settings.json"
-    assert load_settings(path)["hotkeys"]["wishlist"] == "Y"
-    saved = save_settings(path, {"hotkeys": {"pause": "L3", "wishlist": "none"}})["hotkeys"]
-    assert saved["pause"] == "L3" and saved["wishlist"] == "none" and saved["prev"] == "L1"
-    assert load_settings(path)["hotkeys"]["pause"] == "L3"
+    assert load_settings(path)["hotkeys"]["wishlist"] == 4
+    saved = save_settings(path, {"hotkeys": {"pause": 15, "wishlist": "none"}})["hotkeys"]
+    assert saved["pause"] == 15 and saved["wishlist"] == "none" and saved["prev"] == 5
+    assert load_settings(path)["hotkeys"]["pause"] == 15
 
 
 def test_hotkeys_reject_junk_and_duplicates(tmp_path):
     path = tmp_path / "settings.json"
-    hk = save_settings(path, {"hotkeys": {"pause": "B", "prev": "X", "bogus": "L1"}})["hotkeys"]
-    assert hk["prev"] == "X"
-    assert hk["pause"] == "none"  # X went to prev first; junk "B" fell back to X
+    hk = save_settings(path, {"hotkeys": {"pause": 2, "prev": 3, "bogus": 5, "next": True}})["hotkeys"]
+    assert hk["prev"] == 3
+    assert hk["pause"] == "none"  # B is reserved, so pause kept X, which prev took first
+    assert hk["next"] == 6
     assert "bogus" not in hk
-    assert save_settings(path, {"hotkeys": "nope"})["hotkeys"]["prev"] == "L1"
+    assert save_settings(path, {"hotkeys": "nope"})["hotkeys"]["prev"] == 5
+
+
+def test_hotkeys_convert_names_from_the_older_build(tmp_path):
+    path = tmp_path / "settings.json"
+    hk = save_settings(path, {"hotkeys": {"next": "RPAD", "prev": "R4"}})["hotkeys"]
+    assert hk["prev"] == 25 and hk["next"] == 22
 
 
 def test_button_shortcuts_off_by_default_and_saved(tmp_path):
@@ -189,3 +203,19 @@ def test_show_up_next_off_by_default_and_saved(tmp_path):
     path = tmp_path / "settings.json"
     assert load_settings(path)["showUpNext"] is False
     assert save_settings(path, {"showUpNext": "yes"})["showUpNext"] is True
+
+
+def test_load_cleans_junk_saved_values(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({
+        "controlsPosition": "middle", "controlsIdle": "x", "titleIdle": "x", "ratingIdle": "x",
+        "reviewRatingSize": "huge", "contentSource": "elsewhere",
+        "hotkeys": {"next": "RPAD", "pause": 2}, "showPlatforms": 0, "skipOwnedGames": "yes",
+    }))
+    s = load_settings(path)
+    assert s["controlsPosition"] == "bottom-right"
+    assert s["controlsIdle"] == "hide" and s["titleIdle"] == "show" and s["ratingIdle"] == "show"
+    assert s["reviewRatingSize"] == "medium"
+    assert s["contentSource"] == "default"
+    assert s["hotkeys"]["next"] == 22 and s["hotkeys"]["pause"] == 3
+    assert s["showPlatforms"] is False and s["skipOwnedGames"] is True

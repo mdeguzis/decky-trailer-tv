@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampVolume, stepVolume } from "./volume";
+import { clampVolume, stepVolume, volumePopupView } from "./volume";
 
 describe("clampVolume", () => {
   it("keeps 0-100 and rounds", () => {
@@ -25,5 +25,26 @@ describe("stepVolume", () => {
   it("snaps an off-grid value to the next step", () => {
     expect(stepVolume(55, "up")).toBe(60);
     expect(stepVolume(55, "down")).toBe(50);
+  });
+});
+
+describe("volumePopupView", () => {
+  it("shows the trailer's volume with the film icon", () => {
+    expect(volumePopupView({ volume: 40, muted: false, systemMode: false, systemLevel: null })).toEqual({
+      system: false, level: 40, label: "40%", dimmed: false,
+    });
+  });
+  it("says Muted and greys the bar when the trailer is muted", () => {
+    expect(volumePopupView({ volume: 40, muted: true, systemMode: false, systemLevel: null })).toMatchObject({
+      label: "Muted", dimmed: true,
+    });
+  });
+  it("uses the speaker icon when the slider drives system volume", () => {
+    expect(volumePopupView({ volume: 70, muted: false, systemMode: true, systemLevel: null }).system).toBe(true);
+  });
+  it("shows an outside system volume change (Deck buttons) over the trailer's own", () => {
+    expect(volumePopupView({ volume: 40, muted: true, systemMode: false, systemLevel: 85 })).toEqual({
+      system: true, level: 85, label: "85%", dimmed: false,
+    });
   });
 });

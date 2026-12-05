@@ -22,6 +22,7 @@ import {
   startResumeReset,
   EComputerActiveState,
 } from "./lib/steamPower";
+import { discardStoreVisit, hasStoreVisit } from "./lib/storeVisit";
 
 const ROUTE = "/trailer-tv";
 const SETTINGS_ROUTE = "/trailer-tv-settings";
@@ -158,6 +159,15 @@ function startIdleWatcher() {
       logEvent("INFO", "screensaver suppressed: game running", { trigger });
       return false;
     }
+    // The player's own store or library page is up: B from there returns to
+    // the trailer. Starting another player on top stacked two in the history.
+    const path = window.location.pathname;
+    if (hasStoreVisit() && (path.startsWith("/routes/steamweb") || path.includes("/library/app/"))) {
+      logEvent("INFO", "screensaver suppressed: store page opened from the player", { trigger, path });
+      return false;
+    }
+    // A fresh session never resumes an old store trip.
+    discardStoreVisit();
     active = true;
     lastFiredAt = Date.now();
     const d = decideIdle(customIdleSeconds, fallbackSeconds, currentBacklightDim());

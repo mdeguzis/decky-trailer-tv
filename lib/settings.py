@@ -43,36 +43,52 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "systemVolume": False,  # the player's volume slider drives Steam's system volume
     "showOwnershipIcon": True,  # library / wishlist icon before the game title
     "muteNavSounds": False,  # silence Steam's navigation sounds while the player is up
-    "showPlatforms": True,  # Windows / Mac / SteamOS + Linux icons left of the rating
+    "showPlatforms": True,
+    "skipOwnedGames": False,  # content controls: no trailers for games already in your library  # Windows / Mac / SteamOS + Linux icons left of the rating
     "hotkeys": None,  # set to DEFAULT_HOTKEYS below; see clean_hotkeys
     "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
 }
 
-# Player hotkeys (mirrors src/lib/playerButtons.ts): action -> button.
+# Player hotkeys (mirrors src/lib/playerButtons.ts): action -> Steam
+# GamepadButton id, or "none". Bound by pressing the button in the settings.
 HOTKEY_ACTIONS = ("prev", "next", "rewind", "forward", "pause", "mute", "wishlist")
-HOTKEY_BUTTONS = (
-    "L1", "R1", "L2", "R2", "X", "Y", "L3", "R3",
-    "L4", "L5", "R4", "R5", "LPAD", "RPAD", "VIEW", "MENU", "none",
-)
 DEFAULT_HOTKEYS = {
-    "prev": "L1",
-    "next": "R1",
-    "rewind": "L2",
-    "forward": "R2",
-    "pause": "X",
-    "mute": "R3",
-    "wishlist": "Y",
+    "prev": 5,  # L1
+    "next": 6,  # R1
+    "rewind": 7,  # L2
+    "forward": 8,  # R2
+    "pause": 3,  # X
+    "mute": 16,  # R3
+    "wishlist": 4,  # Y
+}
+# A, B, the D-pad, and Steam's own buttons stay the player's / Steam's.
+RESERVED_BUTTONS = frozenset({0, 1, 2, 9, 10, 11, 12, 27, 28})
+# Names saved before hotkeys were bound by pressing (2026-12-05).
+LEGACY_BUTTON_NAMES = {
+    "L1": 5, "R1": 6, "L2": 7, "R2": 8, "X": 3, "Y": 4, "L3": 15, "R3": 16,
+    "L4": 23, "L5": 24, "R4": 25, "R5": 26, "VIEW": 13, "MENU": 14, "LPAD": 20, "RPAD": 22,
 }
 
 
-def clean_hotkeys(value: Any) -> dict[str, str]:
-    """Known actions only, valid buttons only (else the default), each button used once."""
+def _hotkey_button(value: Any) -> int | str | None:
+    if value == "none":
+        return "none"
+    if isinstance(value, str):
+        return LEGACY_BUTTON_NAMES.get(value)
+    if isinstance(value, int) and not isinstance(value, bool) and 0 < value < 64 and value not in RESERVED_BUTTONS:
+        return value
+    return None
+
+
+def clean_hotkeys(value: Any) -> dict[str, int | str]:
+    """Known actions only, valid button ids only (else the default), each button used once."""
     raw = value if isinstance(value, dict) else {}
-    out = dict(DEFAULT_HOTKEYS)
+    out: dict[str, int | str] = dict(DEFAULT_HOTKEYS)
     for action in HOTKEY_ACTIONS:
-        if raw.get(action) in HOTKEY_BUTTONS:
-            out[action] = raw[action]
-    used: set[str] = set()
+        button = _hotkey_button(raw.get(action)) if action in raw else None
+        if button is not None:
+            out[action] = button
+    used: set[int | str] = set()
     for action in HOTKEY_ACTIONS:
         button = out[action]
         if button == "none":
@@ -174,6 +190,7 @@ def load_settings(path: Path) -> dict[str, Any]:
     merged["showOwnershipIcon"] = bool(merged["showOwnershipIcon"])
     merged["muteNavSounds"] = bool(merged["muteNavSounds"])
     merged["showPlatforms"] = bool(merged["showPlatforms"])
+    merged["skipOwnedGames"] = bool(merged["skipOwnedGames"])
     merged["hotkeys"] = clean_hotkeys(merged["hotkeys"])
     merged["showReviewRating"] = bool(merged["showReviewRating"])
     merged["showUpNext"] = bool(merged["showUpNext"])
@@ -211,6 +228,7 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
     current["showOwnershipIcon"] = bool(current["showOwnershipIcon"])
     current["muteNavSounds"] = bool(current["muteNavSounds"])
     current["showPlatforms"] = bool(current["showPlatforms"])
+    current["skipOwnedGames"] = bool(current["skipOwnedGames"])
     current["hotkeys"] = clean_hotkeys(current["hotkeys"])
     current["showReviewRating"] = bool(current["showReviewRating"])
     current["showUpNext"] = bool(current["showUpNext"])

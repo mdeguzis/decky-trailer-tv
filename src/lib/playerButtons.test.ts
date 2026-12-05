@@ -14,7 +14,9 @@ import {
   QUIET_INPUT_MS,
   confirmsExit,
   assignHotkey,
+  buttonLabel,
   cleanHotkeys,
+  isAssignable,
   isQuietInput,
   shortcutAction,
 } from "./playerButtons";
@@ -39,24 +41,15 @@ describe("shortcutAction", () => {
     expect(shortcutAction(16, true)).toBe("mute");
     expect(shortcutAction(16, false)).toBe("mute");
   });
-  it("adds to the wishlist on Y, only with shortcuts on", () => {
+  it("toggles the wishlist on Y, only with shortcuts on", () => {
     expect(shortcutAction(4, true)).toBe("wishlist");
     expect(shortcutAction(4, false)).toBeNull();
   });
-  it("maps the back grips, trackpads, View and Menu when assigned", () => {
-    let h = assignHotkey(DEFAULT_HOTKEYS, "next", "R4");
-    h = assignHotkey(h, "prev", "L4");
-    h = assignHotkey(h, "pause", "RPAD");
-    h = assignHotkey(h, "wishlist", "VIEW");
+  it("follows a pressed-in mapping, any button id Steam sends", () => {
+    let h = assignHotkey(DEFAULT_HOTKEYS, "next", 25); // R4
+    h = assignHotkey(h, "pause", 22); // a touchpad click, if a controller sends it
     expect(shortcutAction(25, true, h)).toBe("next");
-    expect(shortcutAction(23, true, h)).toBe("prev");
     expect(shortcutAction(22, true, h)).toBe("pause");
-    expect(shortcutAction(13, true, h)).toBe("wishlist");
-    expect(shortcutAction(14, true, h)).toBeNull();
-  });
-  it("follows a custom mapping", () => {
-    const h = assignHotkey(DEFAULT_HOTKEYS, "pause", "L3");
-    expect(shortcutAction(15, true, h)).toBe("pause");
     expect(shortcutAction(3, true, h)).toBeNull(); // X is free now
   });
 });
@@ -64,27 +57,45 @@ describe("shortcutAction", () => {
 describe("cleanHotkeys", () => {
   it("fills in defaults for missing or junk entries", () => {
     expect(cleanHotkeys(undefined)).toEqual(DEFAULT_HOTKEYS);
-    expect(cleanHotkeys({ pause: "B", prev: 5, bogus: "X" })).toEqual(DEFAULT_HOTKEYS);
+    expect(cleanHotkeys({ pause: "B", prev: 2, next: 9, bogus: 5 })).toEqual(DEFAULT_HOTKEYS);
   });
-  it("keeps valid choices, including none", () => {
-    expect(cleanHotkeys({ wishlist: "none", pause: "L3" })).toMatchObject({ wishlist: "none", pause: "L3" });
+  it("converts names saved by the older build", () => {
+    expect(cleanHotkeys({ next: "R4", pause: "RPAD", prev: "L1" })).toMatchObject({ next: 25, pause: 22, prev: 5 });
+  });
+  it("keeps valid ids and none", () => {
+    expect(cleanHotkeys({ wishlist: "none", pause: 15 })).toMatchObject({ wishlist: "none", pause: 15 });
   });
   it("gives each button to one action only", () => {
-    const h = cleanHotkeys({ prev: "X", pause: "X" });
-    expect(h.prev).toBe("X");
+    const h = cleanHotkeys({ prev: 3, pause: 3 });
+    expect(h.prev).toBe(3);
     expect(h.pause).toBe("none");
   });
 });
 
 describe("assignHotkey", () => {
   it("moves a button off the action that had it", () => {
-    const h = assignHotkey(DEFAULT_HOTKEYS, "wishlist", "X");
-    expect(h.wishlist).toBe("X");
+    const h = assignHotkey(DEFAULT_HOTKEYS, "wishlist", 3);
+    expect(h.wishlist).toBe(3);
     expect(h.pause).toBe("none");
-    expect(DEFAULT_HOTKEYS.pause).toBe("X"); // not mutated
+    expect(DEFAULT_HOTKEYS.pause).toBe(3); // not mutated
   });
   it("can clear an action", () => {
     expect(assignHotkey(DEFAULT_HOTKEYS, "mute", "none").mute).toBe("none");
+  });
+  it("refuses the player's own buttons", () => {
+    for (const reserved of [1, 2, 9, 10, 11, 12, 27, 28]) {
+      expect(assignHotkey(DEFAULT_HOTKEYS, "next", reserved).next).toBe(6);
+      expect(isAssignable(reserved)).toBe(false);
+    }
+  });
+});
+
+describe("buttonLabel", () => {
+  it("names known buttons and falls back to the id", () => {
+    expect(buttonLabel(6)).toBe("R1");
+    expect(buttonLabel(22)).toBe("Right trackpad click");
+    expect(buttonLabel(40)).toBe("Button 40");
+    expect(buttonLabel("none")).toBe("None");
   });
 });
 
@@ -104,5 +115,11 @@ describe("confirmsExit", () => {
     expect(confirmsExit(5000, 5000 + EXIT_CONFIRM_MS)).toBe(true);
     expect(confirmsExit(5000, 5001 + EXIT_CONFIRM_MS)).toBe(false);
     expect(confirmsExit(6000, 5000)).toBe(false);
+  });
+});
+
+describe("assignHotkey guards", () => {
+  it("ignores an unknown action", () => {
+    expect(assignHotkey(DEFAULT_HOTKEYS, "bogus" as never, 25)).toEqual(DEFAULT_HOTKEYS);
   });
 });

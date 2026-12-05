@@ -1,36 +1,56 @@
-// Controller hotkeys on the player. The mapping is configurable (Settings >
-// Player > Button shortcuts > Customize hotkeys); the defaults are L1
-// previous, R1 next, L2 / R2 jump back / forward (SEEK_STEP_SECONDS), X pause
-// or play, R3 mute and Y wishlist on or off. Everything except mute needs Button
-// shortcuts on; with them off X and Y keep closing the screensaver like B.
-// Mute works either way, since clicking a stick does nothing else on the
-// player. Pure so it can be tested. D-pad up/down change the volume (see
-// TrailerPlayer).
-
-import { GamepadButton } from "@decky/ui";
+// Controller hotkeys on the player. Each action is bound to the button id
+// Steam's gamepad events carry (GamepadButton), set by pressing the button in
+// Settings > Player > Customize hotkeys, so any button that actually reaches
+// the player can be used (a PS4 / PS5 touchpad click if Steam sends one) and
+// one that never does can't be picked.
+// Defaults: L1 previous, R1 next, L2 / R2 jump back / forward
+// (SEEK_STEP_SECONDS), X pause or play, R3 mute, Y wishlist on or off.
+// Everything except mute needs Button shortcuts on; with them off X and Y keep
+// closing the screensaver like B. Pure so it can be tested.
 
 export type ShortcutAction = "prev" | "next" | "rewind" | "forward" | "pause" | "mute" | "wishlist";
-export type HotkeyButton =
-  | "L1" | "R1" | "L2" | "R2" | "X" | "Y" | "L3" | "R3"
-  | "L4" | "L5" | "R4" | "R5" | "LPAD" | "RPAD" | "VIEW" | "MENU" | "none";
+/** A GamepadButton id, or "none". */
+export type HotkeyButton = number | "none";
 export type Hotkeys = Record<ShortcutAction, HotkeyButton>;
 
 export const SHORTCUT_ACTIONS: ShortcutAction[] = ["prev", "next", "rewind", "forward", "pause", "mute", "wishlist"];
-// Every controller button a plugin can see that isn't already the player's
-// own (A selects, B goes back, the D-pad moves and changes the volume, and
-// Steam keeps the Steam and Quick Access buttons).
-export const HOTKEY_BUTTONS: HotkeyButton[] = [
-  "L1", "R1", "L2", "R2", "X", "Y", "L3", "R3", "L4", "L5", "R4", "R5", "LPAD", "RPAD", "VIEW", "MENU", "none",
-];
+
+// Steam's GamepadButton ids (stable across clients; @decky/ui mirrors them).
+const BTN = {
+  OK: 1, CANCEL: 2, X: 3, Y: 4, L1: 5, R1: 6, L2: 7, R2: 8,
+  UP: 9, DOWN: 10, LEFT: 11, RIGHT: 12, VIEW: 13, MENU: 14, L3: 15, R3: 16,
+  L4: 23, L5: 24, R4: 25, R5: 26, STEAM: 27, QAM: 28,
+} as const;
 
 export const DEFAULT_HOTKEYS: Hotkeys = {
-  prev: "L1",
-  next: "R1",
-  rewind: "L2",
-  forward: "R2",
-  pause: "X",
-  mute: "R3",
-  wishlist: "Y",
+  prev: BTN.L1,
+  next: BTN.R1,
+  rewind: BTN.L2,
+  forward: BTN.R2,
+  pause: BTN.X,
+  mute: BTN.R3,
+  wishlist: BTN.Y,
+};
+
+/** The player's own buttons (A selects, B goes back, the D-pad moves and sets the volume) and Steam's. */
+export const RESERVED_BUTTONS: ReadonlySet<number> = new Set([
+  0, BTN.OK, BTN.CANCEL, BTN.UP, BTN.DOWN, BTN.LEFT, BTN.RIGHT, BTN.STEAM, BTN.QAM,
+]);
+
+// Names saved before hotkeys were bound by pressing (2026-12-05).
+const LEGACY_NAMES: Record<string, number> = {
+  L1: 5, R1: 6, L2: 7, R2: 8, X: 3, Y: 4, L3: 15, R3: 16, L4: 23, L5: 24, R4: 25, R5: 26,
+  VIEW: 13, MENU: 14, LPAD: 20, RPAD: 22,
+};
+// PREVIOUSLY BELIEVED (2026-12-05): the Deck's trackpad clicks never reach the
+// player. They do; the player just wasn't hearing anything without gamepad
+// focus until it listened at Steam's input layer (buttonCatcher.ts).
+
+const LABELS: Record<number, string> = {
+  3: "X", 4: "Y", 5: "L1", 6: "R1", 7: "L2", 8: "R2", 13: "View", 14: "Menu",
+  15: "L3 (click left stick)", 16: "R3 (click right stick)", 17: "Left stick touch", 18: "Right stick touch",
+  19: "Left trackpad touch", 20: "Left trackpad click", 21: "Right trackpad touch", 22: "Right trackpad click",
+  23: "L4", 24: "L5", 25: "R4", 26: "R5",
 };
 
 export const ACTION_LABELS: Record<ShortcutAction, string> = {
@@ -43,82 +63,31 @@ export const ACTION_LABELS: Record<ShortcutAction, string> = {
   wishlist: "Wishlist on or off",
 };
 
-export const BUTTON_LABELS: Record<HotkeyButton, string> = {
-  L1: "L1",
-  R1: "R1",
-  L2: "L2",
-  R2: "R2",
-  X: "X",
-  Y: "Y",
-  L3: "L3 (click left stick)",
-  R3: "R3 (click right stick)",
-  L4: "L4 (back grip)",
-  L5: "L5 (back grip)",
-  R4: "R4 (back grip)",
-  R5: "R5 (back grip)",
-  LPAD: "Left trackpad click",
-  RPAD: "Right trackpad click",
-  VIEW: "View",
-  MENU: "Menu",
-  none: "None",
-};
-
-/** Steam's GamepadButton id for each assignable button. */
-export function buttonId(button: HotkeyButton): number | null {
-  switch (button) {
-    case "L1":
-      return GamepadButton.BUMPER_LEFT;
-    case "R1":
-      return GamepadButton.BUMPER_RIGHT;
-    case "L2":
-      return GamepadButton.TRIGGER_LEFT;
-    case "R2":
-      return GamepadButton.TRIGGER_RIGHT;
-    case "X":
-      return GamepadButton.SECONDARY;
-    case "Y":
-      return GamepadButton.OPTIONS;
-    case "L3":
-      return GamepadButton.LSTICK_CLICK;
-    case "R3":
-      return GamepadButton.RSTICK_CLICK;
-    case "L4":
-      return GamepadButton.REAR_LEFT_UPPER;
-    case "L5":
-      return GamepadButton.REAR_LEFT_LOWER;
-    case "R4":
-      return GamepadButton.REAR_RIGHT_UPPER;
-    case "R5":
-      return GamepadButton.REAR_RIGHT_LOWER;
-    case "LPAD":
-      return GamepadButton.LPAD_CLICK;
-    case "RPAD":
-      return GamepadButton.RPAD_CLICK;
-    case "VIEW":
-      return GamepadButton.SELECT;
-    case "MENU":
-      return GamepadButton.START;
-    default:
-      return null;
-  }
+export function buttonLabel(button: HotkeyButton): string {
+  if (button === "none") return "None";
+  return LABELS[button] ?? `Button ${button}`;
 }
 
-function isAction(v: unknown): v is ShortcutAction {
-  return typeof v === "string" && (SHORTCUT_ACTIONS as string[]).includes(v);
+/** A button id a hotkey may use: a real id that isn't the player's or Steam's own. */
+export function isAssignable(button: unknown): button is number {
+  return typeof button === "number" && Number.isInteger(button) && button > 0 && button < 64 && !RESERVED_BUTTONS.has(button);
 }
 
-function isButton(v: unknown): v is HotkeyButton {
-  return typeof v === "string" && (HOTKEY_BUTTONS as string[]).includes(v);
+function toButton(v: unknown): HotkeyButton | null {
+  if (v === "none") return "none";
+  if (typeof v === "string" && v in LEGACY_NAMES) return LEGACY_NAMES[v];
+  return isAssignable(v) ? v : null;
 }
 
-/** Saved hotkeys made safe: unknown actions dropped, junk falls back to the default, each button used once. */
+/** Saved hotkeys made safe: old names converted, junk back to the default, each button used once. */
 export function cleanHotkeys(value: unknown): Hotkeys {
   const raw = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const out = { ...DEFAULT_HOTKEYS };
   for (const action of SHORTCUT_ACTIONS) {
-    if (action in raw && isButton(raw[action])) out[action] = raw[action] as HotkeyButton;
+    const b = action in raw ? toButton(raw[action]) : null;
+    if (b !== null) out[action] = b;
   }
-  const used = new Set<HotkeyButton>();
+  const used = new Set<number>();
   for (const action of SHORTCUT_ACTIONS) {
     const b = out[action];
     if (b === "none") continue;
@@ -131,7 +100,8 @@ export function cleanHotkeys(value: unknown): Hotkeys {
 /** Give `action` that button; whichever action had it before is left with none. */
 export function assignHotkey(hotkeys: Hotkeys, action: ShortcutAction, button: HotkeyButton): Hotkeys {
   const out = { ...hotkeys };
-  if (!isAction(action)) return out;
+  if (!SHORTCUT_ACTIONS.includes(action)) return out;
+  if (button !== "none" && !isAssignable(button)) return out;
   if (button !== "none") {
     for (const a of SHORTCUT_ACTIONS) if (a !== action && out[a] === button) out[a] = "none";
   }
@@ -146,7 +116,7 @@ export function shortcutAction(
   hotkeys: Hotkeys = DEFAULT_HOTKEYS,
 ): ShortcutAction | null {
   for (const action of SHORTCUT_ACTIONS) {
-    if (buttonId(hotkeys[action]) !== button) continue;
+    if (hotkeys[action] !== button) continue;
     return action === "mute" || enabled ? action : null;
   }
   return null;

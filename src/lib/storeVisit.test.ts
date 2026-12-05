@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { STORE_VISIT_TTL_MS, beginStoreVisit, resumeIndex, takeStoreVisit } from "./storeVisit";
+import {
+  EXIT_HOP_MS,
+  STORE_VISIT_TTL_MS,
+  beginStoreVisit,
+  discardStoreVisit,
+  hasStoreVisit,
+  justExited,
+  markExited,
+  resumeIndex,
+  takeStoreVisit,
+} from "./storeVisit";
 
 const visit = { appid: 1091500, hlsUrl: "https://x/b.m3u8", time: 42, at: 1_000_000 };
 
@@ -30,5 +40,25 @@ describe("resumeIndex", () => {
   });
   it("is -1 when the game left the playlist", () => {
     expect(resumeIndex([{ appid: 220 }], visit)).toBe(-1);
+  });
+});
+
+describe("hasStoreVisit / discardStoreVisit", () => {
+  it("sees an open trip without taking it, until it expires or is discarded", () => {
+    beginStoreVisit(visit);
+    expect(hasStoreVisit(visit.at + 1000)).toBe(true);
+    expect(hasStoreVisit(visit.at + STORE_VISIT_TTL_MS + 1)).toBe(false);
+    discardStoreVisit();
+    expect(hasStoreVisit(visit.at + 1000)).toBe(false);
+    expect(takeStoreVisit(visit.at + 1000)).toBeNull();
+  });
+});
+
+describe("justExited", () => {
+  it("is true only shortly after an exit", () => {
+    markExited(5000);
+    expect(justExited(5000 + EXIT_HOP_MS)).toBe(true);
+    expect(justExited(5001 + EXIT_HOP_MS)).toBe(false);
+    expect(justExited(4000)).toBe(false);
   });
 });

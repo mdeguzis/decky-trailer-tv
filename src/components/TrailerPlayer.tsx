@@ -24,17 +24,28 @@ import {
   RATING_GAP,
 } from "../lib/playerLayout";
 import { openStorePage } from "../lib/steamStore";
-import { isInLibrary, openLibraryPage } from "../lib/library";
-import { beginStoreVisit, resumeIndex, takeStoreVisit, type StoreVisit } from "../lib/storeVisit";
+import { isInLibrary, openLibraryPage, withoutOwned } from "../lib/library";
+import { attachButtonCatcher, createButtonCatcher, type CatchAllHost } from "../lib/buttonCatcher";
+import { leaveTrailerTv } from "../lib/exitNavigation";
+import {
+  beginStoreVisit,
+  discardStoreVisit,
+  justExited,
+  markExited,
+  resumeIndex,
+  takeStoreVisit,
+  type StoreVisit,
+} from "../lib/storeVisit";
 import {
   CONTROLLER_REVEAL_DELAY_MS,
   EXIT_CONFIRM_MS,
+  buttonLabel,
   cleanHotkeys,
   confirmsExit,
   isQuietInput,
   shortcutAction,
 } from "../lib/playerButtons";
-import { VOLUME_POPUP_MS, clampVolume, stepVolume } from "../lib/volume";
+import { VOLUME_POPUP_MS, clampVolume, stepVolume, volumePopupView } from "../lib/volume";
 import { getSystemVolume, setSystemVolume, watchSystemVolume } from "../lib/systemVolume";
 import { findNavSoundPlayer, muteNavSounds } from "../lib/navSounds";
 import { SEEK_STEP_SECONDS, formatTime, progressFraction, seekTarget } from "../lib/timecode";
@@ -409,8 +420,16 @@ export function TrailerPlayer() {
   // (null while off or unavailable, which falls back to the video's volume).
   const systemVolumeDeviceRef = useRef<number | null>(null);
   const stopSystemVolumeRef = useRef<(() => void) | null>(null);
+  // Content controls > Skip games you own, read once the settings load.
+  const skipOwnedRef = useRef(false);
+  // Debug overlay: the last button the player saw, so a new controller's
+  // buttons (a PS4 / PS5 touchpad click, back grips) can be identified.
+  const [lastInput, setLastInput] = useState<string>("none yet");
   // For the debug overlay: what the volume slider drives, and the nav sounds.
   const [volumeTarget, setVolumeTarget] = useState("app");
+  // An outside system volume change (Deck volume buttons, QAM slider) shown
+  // on the slider; null while it shows the slider's own volume.
+  const [popupSystemLevel, setPopupSystemLevel] = useState<number | null>(null);
   const [navSoundsState, setNavSoundsState] = useState("on");
   const [focusedControl, setFocusedControl] = useState<ControlId | null>(null);
   // Last hotkey or D-pad volume press; Steam's controller activity signal
@@ -758,12 +777,21 @@ export function TrailerPlayer() {
   // Load playlist + settings on mount; the backend may return a partial list while
   // the background fill is running, so we also poll to append new clips as they arrive.
   useEffect(() => {
+    // Back landed on another Trailer TV page right after an exit: keep going
+    // back instead of starting a new session.
+    if (justExited()) {
+      logEvent("INFO", "player: mounted right after an exit, going back again", { path: window.location.pathname });
+      markExited();
+      Navigation.NavigateBack();
+      return;
+    }
     // Back from the store page (see openStore): same session, same trailer.
     const visit = takeStoreVisit();
     if (visit) window.__TRAILER_TV_ON_RESUME__?.();
     void (async () => {
       try {
-        const [pl, s, lock] = await Promise.all([getPlaylist(false), getSettings(), getLockScreenSettings()]);
+        const [loaded, s, lock] = await Promise.all([getPlaylist(false), getSettings(), getLockScreenSettings()]);
+        let pl = loaded;
         setSettings(s);
         mutedRef.current = !s.audio;
         setMuted(!s.audio);
@@ -771,6 +799,16 @@ export function TrailerPlayer() {
         setVolume(volumeRef.current);
         if (s.systemVolume) void attachSystemVolume();
         pl.forEach((c) => knownAppidsRef.current.add(c.appid));
+        // Content controls > Skip games you own. Owned clips stay "known" so
+        // later polls don't add them back.
+        skipOwnedRef.current = !!s.skipOwnedGames;
+        const owned = withoutOwned(pl, skipOwnedRef.current);
+        if (owned.skipped) {
+          logEvent("INFO", "playlist: skipped games you own", {
+            skipped: owned.skipped, kept: owned.kept.length, source: "collectionStore.allAppsCollection",
+          });
+        }
+        pl = owned.kept;
         setClips(pl);
         hasPinRef.current = lock.has_pin;
         // Start on a random clip so repeated fires don't always begin the same.
@@ -817,9 +855,10 @@ export function TrailerPlayer() {
         .then((pl) => {
           if (cancelled) return;
           setClips((prev) => {
-            const incoming = pl.filter((c) => !knownAppidsRef.current.has(c.appid));
+            const fresh = pl.filter((c) => !knownAppidsRef.current.has(c.appid));
+            fresh.forEach((c) => knownAppidsRef.current.add(c.appid));
+            const incoming = withoutOwned(fresh, skipOwnedRef.current).kept;
             if (incoming.length === 0) return prev;
-            incoming.forEach((c) => knownAppidsRef.current.add(c.appid));
             const next = [...prev, ...incoming];
             if (prev.length === 0) {
               // First clips of a fresh build: start somewhere random, like mount does.
@@ -881,7 +920,20 @@ export function TrailerPlayer() {
     // Game Mode. lockSteamScreen no-ops when no PIN is set.
     const r = lockSteamScreen();
     logEvent(r.ok ? "INFO" : "WARNING", "lock_screen result", { ...r, hadPin: hasPinRef.current });
-    Navigation.NavigateBack();
+    // Leaving for good: drop any store trip, and let a player that Back lands
+    // on (a stacked Trailer TV page) know to keep going (see justExited).
+    discardStoreVisit();
+    markExited();
+    leaveTrailerTv({
+      navigateBack: () => Navigation.NavigateBack(),
+      currentPath: () => window.location.pathname,
+      schedule: (fn, ms) => window.setTimeout(fn, ms),
+      onHop: (path, hopsLeft) => {
+        logEvent("INFO", "player: Back landed on Trailer TV again, going back once more", { path, hopsLeft });
+        markExited();
+      },
+      onStuck: (path) => logEvent("WARNING", "player: still on Trailer TV after going back", { path }),
+    });
   };
   useEffect(() => () => window.clearTimeout(hideTimerRef.current), []);
 
@@ -928,9 +980,10 @@ export function TrailerPlayer() {
         if (next === 0) {
           void getPlaylist(true).then((pl) => {
             setClips((prev) => {
-              const incoming = pl.filter((c) => !knownAppidsRef.current.has(c.appid));
+              const fresh = pl.filter((c) => !knownAppidsRef.current.has(c.appid));
+              fresh.forEach((c) => knownAppidsRef.current.add(c.appid));
+              const incoming = withoutOwned(fresh, skipOwnedRef.current).kept;
               if (incoming.length === 0) return prev;
-              incoming.forEach((c) => knownAppidsRef.current.add(c.appid));
               logEvent("DEBUG", "playlist wrap: appended clips", {
                 added: incoming.length,
                 total: prev.length + incoming.length,
@@ -1123,6 +1176,16 @@ export function TrailerPlayer() {
   // Icons scale from the text beside them (see glyphPx / badgeBoxPx).
   const titlePx = titleFontSize(settings?.reviewRatingSize);
   const ratingPx = reviewFontSize(settings?.reviewRatingSize);
+  // Bottom of the title block (title, then rating / platforms); the note and
+  // volume slider line up with it on the right while the bar is hidden.
+  const titleBottomPx = titleBlockBottom(infoRowShown ? reviewFontSize(settings?.reviewRatingSize) : null);
+  // What the volume slider shows (an outside system change wins, see popupSystemLevel).
+  const popupView = volumePopupView({
+    volume,
+    muted,
+    systemMode: volumeTarget.startsWith("system"),
+    systemLevel: popupSystemLevel,
+  });
   const ownershipIconShown = showOwnershipIcon && (inLibrary || wishlisted === true);
   const titleShownOpacity = !showOwnershipIcon || ownershipFor === current?.appid ? titleOpacity : 0;
   const debugOverlay = !!settings?.debug;
@@ -1196,6 +1259,121 @@ export function TrailerPlayer() {
     }
     void toggleWishlist();
   };
+  // B: the first press shows "Press B again to exit" (and puts the controls
+  // away), a second within EXIT_CONFIRM_MS closes the screensaver.
+  const handleCancelRef = useRef<() => void>(() => {});
+  handleCancelRef.current = () => {
+      traceInput("B");
+      const now = Date.now();
+      // Second B within EXIT_CONFIRM_MS of the first: close.
+      if (confirmsExit(exitArmedAtRef.current, now)) {
+        window.clearTimeout(exitPromptTimerRef.current);
+        exitArmedAtRef.current = null;
+        setExitPrompt(false);
+        exitRef.current("B");
+        return;
+      }
+      // First B: show "Press B again to exit" in the top right, so one
+      // stray press doesn't end the screensaver. Steam's controller
+      // signal for this press must not bring the bar up either.
+      quietInputAtRef.current = now;
+      exitArmedAtRef.current = now;
+      setExitPrompt(true);
+      window.clearTimeout(exitPromptTimerRef.current);
+      exitPromptTimerRef.current = window.setTimeout(() => {
+        exitArmedAtRef.current = null;
+        setExitPrompt(false);
+      }, EXIT_CONFIRM_MS);
+      logEvent("DEBUG", "exit prompt shown", { source: "B", windowMs: EXIT_CONFIRM_MS, barVisible: barVisibleRef.current });
+      // Like Steam's video player, the first B also puts the controls away.
+      if (barVisibleRef.current) {
+        // Steam's controller signal for this same press would bring the
+        // bar straight back (so it took two quick B presses); mark it quiet.
+        quietInputAtRef.current = Date.now();
+        window.clearTimeout(softRevealTimerRef.current);
+        window.clearTimeout(hideTimerRef.current);
+        barVisibleRef.current = false;
+        setBarVisible(false);
+        logEvent("DEBUG", "player controls dismissed", { source: "B" });
+      }
+      };
+  // Every button press on the player: the debug line, then hotkeys. Returns
+  // true when a hotkey used the press.
+  const handleButtonRef = useRef<(button: number, source?: number) => boolean>(() => false);
+  handleButtonRef.current = (button: number, source?: number) => {
+      traceInput("button", { button: button });
+      if (settings?.debug) {
+        const name = Object.entries(GamepadButton).find(([, v]) => v === button)?.[0] ?? "?";
+        setLastInput(source === undefined ? `${name} (${button})` : `${name} (${button}), source ${source}`);
+      }
+      const action = shortcutAction(button, !!settings?.buttonShortcuts, hotkeys);
+      if (!action) return false;
+      // Steam's controller activity signal that comes with a hotkey must
+      // not trigger its own reveal; the shortcut reveals below.
+      quietInputAtRef.current = Date.now();
+      logEvent("INFO", "player shortcut", { button: button, action, appid: current?.appid });
+      const icon: HotkeyIcon =
+        action === "pause"
+          ? videoRef.current?.paused ? "play" : "pause"
+          : action === "mute"
+            ? mutedRef.current ? "unmuted" : "muted"
+            : action === "wishlist" && wishlisted === true
+              ? "unwishlist"
+              : action;
+      setHotkeyFlash({ icon, key: Date.now() });
+      window.clearTimeout(hotkeyFlashTimerRef.current);
+      hotkeyFlashTimerRef.current = window.setTimeout(() => setHotkeyFlash(null), HOTKEY_FLASH_MS);
+      const pausing = action === "pause" && !videoRef.current?.paused;
+      if (action === "pause") togglePause();
+      else if (action === "mute") toggleMute(`hotkey ${buttonLabel(hotkeys.mute)}`);
+      else if (action === "wishlist") wishlistHotkey();
+      else if (action === "rewind" || action === "forward") seek(action);
+      else step(action);
+      // Pause, seek and mute bring the bar up for a moment so the time
+      // code and progress show what happened; pausing keeps it up a
+      // little longer. Prev / next (L1 / R1) don't: Steam's screenshot
+      // chord shares those buttons, so a screenshot would capture the bar.
+      if (action !== "prev" && action !== "next" && action !== "wishlist") {
+        revealRef.current(`shortcut ${action}`, pausing ? PAUSE_REVEAL_MS : CONTROLS_HIDE_MS);
+      }
+        return true;
+  };
+  // Every press, caught at Steam's controller input (see buttonCatcher.ts)
+  // rather than only while gamepad focus is inside the player.
+  const navHookActiveRef = useRef(false);
+  useEffect(() => {
+    const catcher = createButtonCatcher({
+      hasFocus: () => !!videoRef.current?.ownerDocument?.hasFocus(),
+      onCancel: () => handleCancelRef.current(),
+      onButton: (button) => handleButtonRef.current(button),
+      isHotkey: (button) => shortcutActionRef.current(button),
+      onExit: (name) => exitRef.current(name),
+      onError: (button, error) =>
+        logEvent("WARNING", "player: button handler failed, passing the press on", { button, error: String(error) }),
+    });
+    let off: (() => void) | null = null;
+    try {
+      off = attachButtonCatcher(
+        (window as unknown as { FocusNavController?: CatchAllHost }).FocusNavController,
+        catcher,
+      );
+    } catch (e) {
+      logEvent("WARNING", "player: couldn't listen at Steam's controller input", { error: String(e) });
+    }
+    if (off) {
+      navHookActiveRef.current = true;
+      logEvent("INFO", "player: listening at Steam's controller input", { via: "FocusNavController.SetCatchAllGamepadInput" });
+    } else {
+      logEvent("WARNING", "player: SetCatchAllGamepadInput not available, hotkeys need focus in the player", {});
+    }
+    return () => {
+      off?.();
+      navHookActiveRef.current = false;
+    };
+  }, []);
+  const shortcutActionRef = useRef<(button: number) => boolean>(() => false);
+  shortcutActionRef.current = (button: number) => !!shortcutAction(button, !!settings?.buttonShortcuts, hotkeys);
+
   const openStore = () => openPage("store");
   const openLibrary = () => openPage("library");
   // The store page or the game's library page, opened over the screensaver.
@@ -1305,6 +1483,8 @@ export function TrailerPlayer() {
       stopSystemVolumeRef.current = watchSystemVolume(sys.deviceId, (vol) => {
         volumeRef.current = vol;
         setVolume(vol);
+        // The Deck's volume buttons: Steam's own display is under the player.
+        showVolumePopupRef.current();
       });
       setVolumeTarget(`system, device ${sys.deviceId}`);
       logEvent("INFO", "player: volume follows system volume", { ...sys, api: "SteamClient.System.Audio" });
@@ -1317,12 +1497,44 @@ export function TrailerPlayer() {
       });
     }
   }
+  const showVolumePopupRef = useRef<() => void>(() => {});
+  showVolumePopupRef.current = () => {
+    setPopupSystemLevel(null);
+    showVolumePopup();
+  };
+  // With the slider on the trailer's own volume, still show system volume
+  // changes from the Deck's volume buttons or the QAM slider: Steam's own
+  // volume display is under the full-screen player, so the buttons seemed to
+  // do nothing (Deck, 2026-12-05).
+  const systemVolumeMode = !!settings?.systemVolume;
+  useEffect(() => {
+    if (!settings || systemVolumeMode) return;
+    let stop: (() => void) | null = null;
+    let live = true;
+    void getSystemVolume()
+      .then((sys) => {
+        if (!live) return;
+        stop = watchSystemVolume(sys.deviceId, (vol) => {
+          setPopupSystemLevel(vol);
+          showVolumePopup();
+        });
+        logEvent("DEBUG", "player: showing system volume changes on the slider", { deviceId: sys.deviceId, source: sys.source });
+      })
+      .catch((e) =>
+        logEvent("WARNING", "player: can't watch system volume, the volume buttons won't show on the slider", { error: String(e) }),
+      );
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, [!!settings, systemVolumeMode]);
   const showVolumePopup = () => {
     setVolumePopup(true);
     window.clearTimeout(volumePopupTimerRef.current);
     volumePopupTimerRef.current = window.setTimeout(() => setVolumePopup(false), VOLUME_POPUP_MS);
   };
   const adjustVolume = (dir: "up" | "down") => {
+    setPopupSystemLevel(null);
     const before = volumeRef.current;
     const next = stepVolume(before, dir);
     volumeRef.current = next;
@@ -1399,6 +1611,7 @@ export function TrailerPlayer() {
             {current ? ` (app ${current.appid})` : ""}
           </div>
           <div>shortcuts: {settings?.buttonShortcuts ? "on" : "off"}</div>
+          <div>last button: {lastInput}</div>
         </div>
       )}
       {current && (
@@ -1410,7 +1623,7 @@ export function TrailerPlayer() {
             // controls (2026-12-05). The review rating hangs below it.
             // The title line sits TITLE_LINE_BOTTOM up with the rating under it;
             // a bigger Info text size pushes the block up (titleBlockBottom).
-            bottom: titleBlockBottom(infoRowShown ? reviewFontSize(settings?.reviewRatingSize) : null),
+            bottom: titleBottomPx,
             color: "white",
             textShadow: TITLE_OUTLINE,
             fontSize: titleFontSize(settings?.reviewRatingSize),
@@ -1575,7 +1788,7 @@ export function TrailerPlayer() {
         <div
           style={{
             position: "absolute",
-            ...noteOffsets(),
+            ...noteOffsets(barVisible, titleBottomPx),
             maxWidth: 520,
             padding: "10px 16px",
             borderRadius: 6,
@@ -1676,7 +1889,7 @@ export function TrailerPlayer() {
             <div
               style={{
                 position: "absolute",
-                ...noteOffsets(),
+                ...noteOffsets(barVisible, titleBottomPx),
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "center",
@@ -1692,10 +1905,10 @@ export function TrailerPlayer() {
               {/* Which volume this is, like Android's volume panel: a speaker
                   for Steam's system volume, film for the trailer's own. */}
               <div
-                title={volumeTarget.startsWith("system") ? "System volume" : "Trailer volume"}
+                title={popupView.system ? "System volume" : "Trailer volume"}
                 style={{ fontSize: 14, color: "#dcdedf", display: "flex", marginBottom: 2 }}
               >
-                {volumeTarget.startsWith("system") ? <FaVolumeUp /> : <FaFilm />}
+                {popupView.system ? <FaVolumeUp /> : <FaFilm />}
               </div>
               <div
                 style={{
@@ -1713,54 +1926,20 @@ export function TrailerPlayer() {
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    height: `${volume}%`,
-                    background: muted ? "#67707b" : STEAM_BLUE,
+                    height: `${popupView.level}%`,
+                    background: popupView.dimmed ? "#67707b" : STEAM_BLUE,
                   }}
                 />
               </div>
               <div style={{ fontSize: 12, color: "#dcdedf", minWidth: 34, textAlign: "center" }}>
-                {muted ? "Muted" : `${volume}%`}
+                {popupView.label}
               </div>
             </div>
           )}
       {(showControls || showStore) && (
         <Focusable
           flow-children="column"
-          onCancelButton={() => {
-            traceInput("B");
-            const now = Date.now();
-            // Second B within EXIT_CONFIRM_MS of the first: close.
-            if (confirmsExit(exitArmedAtRef.current, now)) {
-              window.clearTimeout(exitPromptTimerRef.current);
-              exitArmedAtRef.current = null;
-              setExitPrompt(false);
-              exitRef.current("B");
-              return;
-            }
-            // First B: show "Press B again to exit" in the top right, so one
-            // stray press doesn't end the screensaver. Steam's controller
-            // signal for this press must not bring the bar up either.
-            quietInputAtRef.current = now;
-            exitArmedAtRef.current = now;
-            setExitPrompt(true);
-            window.clearTimeout(exitPromptTimerRef.current);
-            exitPromptTimerRef.current = window.setTimeout(() => {
-              exitArmedAtRef.current = null;
-              setExitPrompt(false);
-            }, EXIT_CONFIRM_MS);
-            logEvent("DEBUG", "exit prompt shown", { source: "B", windowMs: EXIT_CONFIRM_MS, barVisible: barVisibleRef.current });
-            // Like Steam's video player, the first B also puts the controls away.
-            if (barVisibleRef.current) {
-              // Steam's controller signal for this same press would bring the
-              // bar straight back (so it took two quick B presses); mark it quiet.
-              quietInputAtRef.current = Date.now();
-              window.clearTimeout(softRevealTimerRef.current);
-              window.clearTimeout(hideTimerRef.current);
-              barVisibleRef.current = false;
-              setBarVisible(false);
-              logEvent("DEBUG", "player controls dismissed", { source: "B" });
-            }
-          }}
+          onCancelButton={() => handleCancelRef.current()}
           onCancelActionDescription="Exit"
           onSecondaryButton={() => {
             // X closes the screensaver unless a hotkey uses it.
@@ -1768,37 +1947,9 @@ export function TrailerPlayer() {
           }}
           ref={barRef}
           onButtonDown={(evt: GamepadEvent) => {
-            traceInput("button", { button: evt.detail.button });
-            const action = shortcutAction(evt.detail.button, !!settings?.buttonShortcuts, hotkeys);
-            if (!action) return;
-            // Steam's controller activity signal that comes with a hotkey must
-            // not trigger its own reveal; the shortcut reveals below.
-            quietInputAtRef.current = Date.now();
-            logEvent("INFO", "player shortcut", { button: evt.detail.button, action, appid: current?.appid });
-            const icon: HotkeyIcon =
-              action === "pause"
-                ? videoRef.current?.paused ? "play" : "pause"
-                : action === "mute"
-                  ? mutedRef.current ? "unmuted" : "muted"
-                  : action === "wishlist" && wishlisted === true
-                    ? "unwishlist"
-                    : action;
-            setHotkeyFlash({ icon, key: Date.now() });
-            window.clearTimeout(hotkeyFlashTimerRef.current);
-            hotkeyFlashTimerRef.current = window.setTimeout(() => setHotkeyFlash(null), HOTKEY_FLASH_MS);
-            const pausing = action === "pause" && !videoRef.current?.paused;
-            if (action === "pause") togglePause();
-            else if (action === "mute") toggleMute(`hotkey ${hotkeys.mute}`);
-            else if (action === "wishlist") wishlistHotkey();
-            else if (action === "rewind" || action === "forward") seek(action);
-            else step(action);
-            // Pause, seek and mute bring the bar up for a moment so the time
-            // code and progress show what happened; pausing keeps it up a
-            // little longer. Prev / next (L1 / R1) don't: Steam's screenshot
-            // chord shares those buttons, so a screenshot would capture the bar.
-            if (action !== "prev" && action !== "next" && action !== "wishlist") {
-              revealRef.current(`shortcut ${action}`, pausing ? PAUSE_REVEAL_MS : CONTROLS_HIDE_MS);
-            }
+            // Normally handled at Steam's controller input (see the
+            // FocusNavController hook); this runs only when that isn't there.
+            if (!navHookActiveRef.current) handleButtonRef.current(evt.detail.button, evt.detail.source);
           }}
           onOptionsButton={() => {
             // Y closes the screensaver unless a hotkey uses it (wishlist by default).

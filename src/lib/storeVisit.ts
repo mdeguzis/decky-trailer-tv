@@ -36,3 +36,30 @@ export function resumeIndex(clips: { appid: number; hls_url?: string }[], v: Sto
   if (exact >= 0) return exact;
   return clips.findIndex((c) => c.appid === v.appid);
 }
+
+/** Is a store / library trip from the player still open (not taken, not expired)? */
+export function hasStoreVisit(now = Date.now()): boolean {
+  return !!visit && now >= visit.at && now - visit.at <= STORE_VISIT_TTL_MS;
+}
+
+/** A fresh screensaver start: forget any trip that never came back through B. */
+export function discardStoreVisit(): void {
+  visit = null;
+}
+
+// Leaving the screensaver navigates Back once. If Steam's history had another
+// Trailer TV page under it (the screensaver started again on top of a page it
+// opened, say), Back lands on that one and a new player mounts: the "it went
+// to a previous video and didn't close" bug (Deck log 2026-12-05 12:25:43,
+// "exited by input" then "TrailerPlayer mounted" with no "activating"). A
+// player that mounts this soon after an exit goes Back again instead of playing.
+export const EXIT_HOP_MS = 2000;
+let exitedAt: number | null = null;
+
+export function markExited(now = Date.now()): void {
+  exitedAt = now;
+}
+
+export function justExited(now = Date.now()): boolean {
+  return exitedAt !== null && now >= exitedAt && now - exitedAt <= EXIT_HOP_MS;
+}

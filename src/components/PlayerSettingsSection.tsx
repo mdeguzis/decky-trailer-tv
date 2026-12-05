@@ -8,7 +8,7 @@ import type { Settings, TextSize } from "../lib/types";
 import {
   TEXT_SIZE_OPTIONS,
 } from "../lib/playerLayout";
-import { ACTION_LABELS, BUTTON_LABELS, SHORTCUT_ACTIONS, cleanHotkeys } from "../lib/playerButtons";
+import { ACTION_LABELS, SHORTCUT_ACTIONS, buttonLabel, cleanHotkeys } from "../lib/playerButtons";
 import { showHotkeysModal } from "./HotkeysModal";
 
 // One button per line, so the control lists aren't a wall of text.
@@ -63,7 +63,7 @@ export function PlayerSettingsSection() {
             <ButtonLines
               intro="Pause, seek and mute bring the controls up for a moment. Skipping doesn't, so screenshots stay clean. Mute works even with this off. X, Y and Menu close the screensaver unless a hotkey uses them."
               lines={SHORTCUT_ACTIONS.filter((a) => hotkeys[a] !== "none").map(
-                (a) => [BUTTON_LABELS[hotkeys[a]], ACTION_LABELS[a].toLowerCase()] as [string, string],
+                (a) => [buttonLabel(hotkeys[a]), ACTION_LABELS[a].toLowerCase()] as [string, string],
               )}
             />
           }
@@ -74,7 +74,7 @@ export function PlayerSettingsSection() {
       <PanelSectionRow>
         <ButtonItem
           layout="below"
-          description="Give any action a different button, including the back grips and trackpads, or none."
+          description="Select an action and press the button you want for it, or clear it."
           onClick={() => showHotkeysModal(hotkeys, (next) => void update({ hotkeys: next }))}
         >
           Customize hotkeys

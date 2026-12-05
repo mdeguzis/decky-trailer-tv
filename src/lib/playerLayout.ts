@@ -52,9 +52,14 @@ export const ABOVE_BAR = BOTTOM_BAR_OFFSET + BOTTOM_BAR_HEIGHT + 12;
 /** Height of the Store / wishlist buttons above the bar. */
 export const CLUSTER_HEIGHT = 32;
 
-/** The wishlist note and volume slider sit just above the bottom bar on the right. */
-export function noteOffsets(): Record<string, number> {
-  return { bottom: ABOVE_BAR + 4, right: EDGE };
+/**
+ * The wishlist note and volume slider, on the right. Just above the bar while
+ * it's up; with the bar hidden (a hotkey, say) they drop to the bottom corner,
+ * level with the title block on the left instead of floating where the bar
+ * would be (Deck, 2026-12-05).
+ */
+export function noteOffsets(barVisible = true, titleBottomPx = TITLE_LINE_BOTTOM): Record<string, number> {
+  return { bottom: barVisible ? ABOVE_BAR + 4 : titleBottomPx, right: EDGE };
 }
 
 /**
