@@ -77,3 +77,18 @@ describe("watchSystemVolume", () => {
     stop();
   });
 });
+
+describe("Steam's own audio API (no injected fake)", () => {
+  it("reads SteamClient.System.Audio when it's there", async () => {
+    const devices = { activeOutputDeviceId: 7, vecDevices: [{ id: 7, bHasOutput: true, flOutputVolume: 0.5 }] };
+    (globalThis as any).SteamClient = { System: { Audio: fakeAudio(devices) } };
+    try {
+      expect(await getSystemVolume()).toMatchObject({ deviceId: 7, volume: 50 });
+    } finally {
+      delete (globalThis as any).SteamClient;
+    }
+  });
+  it("throws when Steam has no audio API", async () => {
+    await expect(getSystemVolume()).rejects.toThrow(/not available/);
+  });
+});

@@ -136,3 +136,13 @@ describe("icon sizes beside text", () => {
     expect(glyphPx(16)).toBeLessThan(glyphPx(20));
   });
 });
+
+describe("noteOffsets", () => {
+  it("sits above the bar while it's up", () => {
+    expect(noteOffsets(true)).toEqual({ bottom: ABOVE_BAR + 4, right: EDGE });
+  });
+  it("drops level with the title block when the bar is hidden", () => {
+    expect(noteOffsets(false, 13)).toEqual({ bottom: 13, right: EDGE });
+    expect(noteOffsets(false).bottom).toBe(TITLE_LINE_BOTTOM);
+  });
+});

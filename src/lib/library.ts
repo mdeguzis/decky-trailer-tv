@@ -34,3 +34,18 @@ export function openLibraryPage(appid: number): void {
   Navigation.Navigate(LIBRARY_ROUTE(appid));
   logEvent("INFO", "library page: opened", { appid, route: LIBRARY_ROUTE(appid) });
 }
+
+/**
+ * Content controls > Skip games you own: the clips left once owned games are
+ * dropped, and how many went. A game whose ownership can't be read (null)
+ * stays, so a library that hasn't loaded doesn't empty the playlist.
+ */
+export function withoutOwned<T extends { appid: number }>(
+  clips: T[],
+  enabled: boolean,
+  owns: (appid: number) => boolean | null = isInLibrary,
+): { kept: T[]; skipped: number } {
+  if (!enabled) return { kept: clips, skipped: 0 };
+  const kept = clips.filter((c) => owns(c.appid) !== true);
+  return { kept, skipped: clips.length - kept.length };
+}

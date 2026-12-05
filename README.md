@@ -47,9 +47,9 @@ handles its own display. The plugin just keeps playing trailers until you press 
 |---|---|
 | Enabled | Master on/off toggle |
 | Trailers | Source: Latest, Popular, Trending, Random, Tags, or For you. Tags opens a picker for up to 10 Steam tags; For you uses your public wishlist and owned games played under an hour |
-| Play audio | Muted by default (a screensaver probably should not blare). On the player, D-pad up or down changes the volume and shows a small slider without bringing up the controls. The icon at the top of the slider shows which volume it is: film for the trailer's own, a speaker for Steam's system volume. The speaker button or a click of the right stick (R3) mutes or unmutes, and R3 flashes a speaker icon in the corner |
+| Play audio | Muted by default (a screensaver probably should not blare). On the player, D-pad up or down changes the volume and shows a small slider without bringing up the controls. The icon at the top of the slider shows which volume it is: film for the trailer's own, a speaker for Steam's system volume. The Deck's volume buttons bring up the same slider with the system level, since Steam's own volume display is hidden under the player. The speaker button or a click of the right stick (R3) mutes or unmutes, and R3 flashes a speaker icon in the corner |
 | Start after idle | 0 follows Steam's dim timeout. Otherwise 5 to 60 minutes |
-| Button shortcuts | Settings > Player. Off by default. L1 plays the previous trailer and R1 the next, L2 and R2 jump back or forward 10 seconds, X pauses or plays, and Y puts the game on your wishlist or takes it off (games you own just get a note). "Customize hotkeys" lists every action and lets you give it a different button (any of the shoulder buttons and triggers, X, Y, a stick click, the back grips, a trackpad click, View or Menu) or none. Pause and seek bring the controls up for a moment so you can see the time code and progress, and a pause keeps them up for 5 seconds. Skipping with L1 or R1 doesn't, since Steam's screenshot shortcut uses the same buttons |
+| Button shortcuts | Settings > Player. Off by default. L1 plays the previous trailer and R1 the next, L2 and R2 jump back or forward 10 seconds, X pauses or plays, and Y puts the game on your wishlist or takes it off (games you own just get a note). "Customize hotkeys" lists every action: select one and press the button you want for it, or clear it. Any button that reaches the player works, including a trackpad click on the Deck, so what you can use depends on the controller. A, B and the D-pad stay the player's. Pause and seek bring the controls up for a moment so you can see the time code and progress, and a pause keeps them up for 5 seconds. Skipping with L1 or R1 doesn't, since Steam's screenshot shortcut uses the same buttons |
 | Volume controls system volume | Settings > Player. Off by default. D-pad up and down on the player change Steam's system volume instead of the trailer's own, and the slider follows the Deck's volume buttons |
 | Mute navigation sounds | Settings > Player. Off by default. Steam's menu sounds go quiet while the screensaver plays and come back when it closes. Your Steam UI sounds setting isn't changed |
 | Show library and wishlist icon | Settings > Player. On by default. A small icon before the game title: three bars if the game is in your library, a bookmark if it's on your wishlist. It hides with the title while the controls are up |
@@ -68,6 +68,8 @@ preferences" and "Reset to defaults" put them back. It
 also skips games the community tagged Sexual Content, Nudity or Hentai, and keeps those
 tags out of the tag picker. Family-friendly hides everything, skips games rated ESRB M or
 AO and PEGI 16 or 18, and only plays trailers Steam marks as suitable for all ages.
+"Skip games you own" (off by default) leaves out trailers for games already in your
+library; with the For you source that leaves your wishlist.
 
 ## Steam's own screensaver
 

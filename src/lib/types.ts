@@ -61,6 +61,8 @@ export interface Settings {
   showOwnershipIcon: boolean;
   /** Silence Steam's navigation sounds while the player is up. */
   muteNavSounds: boolean;
+  /** Content controls: no trailers for games already in your library. */
+  skipOwnedGames: boolean;
   /** Windows / Mac / SteamOS + Linux icons to the left of the review rating. */
   showPlatforms: boolean;
   /** Player hotkeys, action to button (see playerButtons.ts). */

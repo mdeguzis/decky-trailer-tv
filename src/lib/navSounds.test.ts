@@ -66,3 +66,15 @@ describe("muteNavSounds", () => {
     expect(() => muteNavSounds(null)).toThrow(/not found/);
   });
 });
+
+describe("findNavSoundPlayer defaults", () => {
+  it("uses DFL.findVar from the global when no finders are given", () => {
+    const p = new Player();
+    (globalThis as any).DFL = { findVar: (f: (v: unknown) => boolean) => (f(p) ? p : null) };
+    try {
+      expect(findNavSoundPlayer()?.source).toBe("findVar");
+    } finally {
+      delete (globalThis as any).DFL;
+    }
+  });
+});

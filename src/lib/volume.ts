@@ -18,3 +18,36 @@ export function stepVolume(current: number, dir: "up" | "down"): number {
     : Math.ceil(v / VOLUME_STEP) * VOLUME_STEP - VOLUME_STEP;
   return clampVolume(next);
 }
+
+export interface VolumePopupView {
+  /** Speaker icon for Steam's system volume, film for the trailer's own. */
+  system: boolean;
+  /** 0-100, the bar's fill. */
+  level: number;
+  /** The text under the bar. */
+  label: string;
+  /** Grey fill: the trailer is muted and that's the volume shown. */
+  dimmed: boolean;
+}
+
+/**
+ * What the volume slider shows. A system volume change from outside the player
+ * (the Deck's volume buttons, the QAM slider) shows the system level with the
+ * speaker icon even when the slider normally drives the trailer's volume:
+ * Steam's own volume display is under the full-screen player, so without this
+ * the buttons seemed to do nothing (Deck, 2026-12-05).
+ */
+export function volumePopupView(opts: {
+  volume: number;
+  muted: boolean;
+  systemMode: boolean;
+  /** Set when the popup is showing an outside system volume change. */
+  systemLevel: number | null;
+}): VolumePopupView {
+  if (opts.systemLevel !== null) {
+    const level = clampVolume(opts.systemLevel);
+    return { system: true, level, label: `${level}%`, dimmed: false };
+  }
+  const level = clampVolume(opts.volume);
+  return { system: opts.systemMode, level, label: opts.muted ? "Muted" : `${level}%`, dimmed: opts.muted };
+}

@@ -7,9 +7,16 @@
     "build": "rollup -c",
     "watch": "rollup -c -w",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:coverage": "vitest run --coverage"
   },
-  "keywords": ["decky", "plugin", "steam-deck", "trailers", "screensaver"],
+  "keywords": [
+    "decky",
+    "plugin",
+    "steam-deck",
+    "trailers",
+    "screensaver"
+  ],
   "author": "mdeguzis",
   "license": "GPL-3.0-or-later",
   "devDependencies": {
@@ -17,6 +24,7 @@
     "@decky/ui": "^5.0.2",
     "@types/react": "19.1.1",
     "@types/react-dom": "19.1.1",
+    "@vitest/coverage-v8": "2.1.9",
     "rollup": "^4.53.3",
     "typescript": "^5.6.2",
     "vitest": "^2.1.0"

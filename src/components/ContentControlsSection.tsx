@@ -121,6 +121,14 @@ export function ContentControlsSection() {
           onChange={(v) => void update({ blockAdultTags: v, contentSource: "user" })}
         />
       </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Skip games you own"
+          description="No trailers for games already in your library. With the For you source, that leaves your wishlist."
+          checked={!!settings.skipOwnedGames}
+          onChange={(v) => void update({ skipOwnedGames: v })}
+        />
+      </PanelSectionRow>
     </PanelSection>
   );
 }
