@@ -27,7 +27,9 @@ handles its own display. The plugin just keeps playing trailers until you press 
    controls (store, wishlist, previous, pause, next), which fade out again after a few
    seconds. "Player controls when idle" in the Quick Access panel picks Hide, Fade or Stay visible.
    The store button opens the game's store page over the screensaver, and B from there goes back
-   to the same trailer where it left off (with a Steam PIN set, it locks and closes instead)
+   to the same trailer where it left off (with a Steam PIN set, it locks and closes instead). For a
+   game already in your library, the wishlist bookmark becomes a library button (three bars) that
+   opens the game's library page the same way
 4. Use the Quick Access Menu (QAM) to change the trailer source, audio, and idle timeout
 
 ## Settings

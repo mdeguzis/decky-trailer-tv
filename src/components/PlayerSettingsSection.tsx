@@ -49,7 +49,7 @@ export function PlayerSettingsSection() {
       <PanelSectionRow>
         <ToggleField
           label="Show store link"
-          description="Store and wishlist buttons on the player for the game playing. The bookmark adds or removes it from your wishlist."
+          description="Store and wishlist buttons on the player for the game playing. The bookmark adds or removes it from your wishlist. For a game already in your library it becomes a library button that opens the game's library page."
           checked={settings.showStoreLink}
           onChange={(v) => void update({ showStoreLink: v })}
         />
