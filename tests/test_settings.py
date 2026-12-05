@@ -83,11 +83,11 @@ def test_controls_position_defaults_and_rejects_junk(tmp_path):
     assert save_settings(path, {"controlsPosition": "middle"})["controlsPosition"] == "bottom-right"
 
 
-def test_rating_idle_defaults_to_hide_and_validates(tmp_path):
+def test_rating_idle_defaults_to_show_and_validates(tmp_path):
     path = tmp_path / "settings.json"
-    assert load_settings(path)["ratingIdle"] == "hide"
+    assert load_settings(path)["ratingIdle"] == "show"
     assert save_settings(path, {"ratingIdle": "fade"})["ratingIdle"] == "fade"
-    assert save_settings(path, {"ratingIdle": "spin"})["ratingIdle"] == "hide"
+    assert save_settings(path, {"ratingIdle": "spin"})["ratingIdle"] == "show"
 
 
 def test_title_idle_defaults_to_show_and_validates(tmp_path):
@@ -110,6 +110,13 @@ def test_volume_saved_and_clamped(tmp_path):
     assert save_settings(path, {"volume": 250})["volume"] == 100
     save_settings(path, {"volume": 40})
     assert load_settings(path)["volume"] == 40
+
+
+def test_show_controls_on_skip_off_by_default_and_saved(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["showControlsOnSkip"] is False
+    assert save_settings(path, {"showControlsOnSkip": 1})["showControlsOnSkip"] is True
+    assert load_settings(path)["showControlsOnSkip"] is True
 
 
 def test_button_shortcuts_off_by_default_and_saved(tmp_path):

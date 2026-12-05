@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
-import { DialogButton, Focusable, GamepadButton, Navigation, findSP, type GamepadEvent } from "@decky/ui";
-import { FaBan, FaBookmark, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaStepBackward, FaStepForward, FaVolumeMute, FaVolumeUp } from "react-icons/fa";
+import { DialogButton, Focusable, Navigation, findSP, type GamepadEvent } from "@decky/ui";
+import { FaBackward, FaBan, FaBookmark, FaForward, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaStepBackward, FaStepForward, FaVolumeMute, FaVolumeUp } from "react-icons/fa";
 import { addToWishlist, isOnWishlist, removeFromWishlist } from "../lib/wishlist";
 import {
-  barOffsets,
-  debugOverlayTop,
+  ABOVE_BAR,
+  BAR_PADDING_PX,
+  BAR_SIDE_PX,
+  EDGE,
+  BOTTOM_BAR_HEIGHT,
+  BOTTOM_BAR_OFFSET,
+  CLUSTER_HEIGHT,
   idleOpacity,
   type ControlsIdle,
-  isControlsPosition,
   noteOffsets,
   reviewFontSize,
   TITLE_MAX_CHARS,
@@ -20,6 +24,7 @@ import { isInLibrary, openLibraryPage } from "../lib/library";
 import { beginStoreVisit, resumeIndex, takeStoreVisit, type StoreVisit } from "../lib/storeVisit";
 import { CONTROLLER_REVEAL_DELAY_MS, isQuietInput, shortcutAction } from "../lib/playerButtons";
 import { VOLUME_POPUP_MS, clampVolume, stepVolume } from "../lib/volume";
+import { SEEK_STEP_SECONDS, formatTime, progressFraction, seekTarget } from "../lib/timecode";
 import {
   getPlaylist,
   getSettings,
@@ -62,7 +67,7 @@ const HOTKEY_FLASH_MS = 900;
 const INPUT_TRACE_LIMIT = 20;
 const HOTKEY_FLASH_CSS =
   "@keyframes ttv-flash { 0% { opacity: 0; transform: scale(0.85); } 15% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }";
-type HotkeyIcon = "prev" | "next" | "pause" | "play" | "muted" | "unmuted";
+type HotkeyIcon = "prev" | "next" | "rewind" | "forward" | "pause" | "play" | "muted" | "unmuted";
 
 const UINPUT_NUDGE_MS = 5000;
 
@@ -133,7 +138,9 @@ const wishlistButton = (focused: boolean): React.CSSProperties => ({
   fontSize: 13,
   border: "none",
   borderRadius: 4,
-  background: focused ? "linear-gradient(-60deg, #417a9b 5%, #67c1f5 95%)" : "rgba(103, 193, 245, 0.2)",
+  // Solid like the other buttons; the store's translucent blue looked faded
+  // over the trailer (Deck screenshot 2026-12-05).
+  background: focused ? "linear-gradient(-60deg, #417a9b 5%, #67c1f5 95%)" : STEAM.button,
   color: focused ? "#ffffff" : "#67c1f5",
   boxShadow: focused ? "0 0 0 2px #ffffff" : "none",
 });
@@ -157,6 +164,14 @@ const iconButton = (focused: boolean): React.CSSProperties => ({
   boxShadow: focused ? "0 0 0 2px #ffffff" : "none",
 });
 
+// Smaller icon buttons for the bottom bar.
+const barButton = (focused: boolean): React.CSSProperties => ({
+  ...iconButton(focused),
+  width: 34,
+  height: 30,
+  fontSize: 12,
+});
+
 // Steam store's green "Add to Cart" button (btn_green_steamui).
 const storeButton = (focused: boolean): React.CSSProperties => ({
   ...controlButton(false),
@@ -174,6 +189,20 @@ const storeButton = (focused: boolean): React.CSSProperties => ({
   boxShadow: focused ? "0 0 0 2px #1a9fff" : "none",
 });
 
+// Store and wishlist sized for the bottom bar's 30px buttons.
+const barStoreButton = (focused: boolean): React.CSSProperties => ({
+  ...storeButton(focused),
+  height: 30,
+  padding: "0 9px",
+  fontSize: 12,
+});
+const barWishlistButton = (focused: boolean): React.CSSProperties => ({
+  ...wishlistButton(focused),
+  width: 34,
+  height: 30,
+  fontSize: 12,
+});
+
 // DialogButton's typings omit onFocus/onBlur, which it passes through.
 const TtButton = DialogButton as React.ComponentType<
   React.ComponentProps<typeof DialogButton> & {
@@ -188,6 +217,11 @@ const TtButton = DialogButton as React.ComponentType<
 const INPUT_GRACE_MS = 700;
 
 type StorePage = "store" | "library";
+
+// Game title size: about the height of the bar's buttons, not a headline.
+const TITLE_FONT_PX = 20;
+// Bottom of the title and review rating, in the bottom corners where the bar goes.
+const BOTTOM_ROW_PX = 36;
 
 // Three stacked bars, like the icon the Steam store shows next to "In
 // Library". Steam's own Library icon (IconsModule.Library, the main menu) is
@@ -218,12 +252,11 @@ export function TrailerPlayer() {
   const barVisibleRef = useRef(false);
   const hideTimerRef = useRef<number | undefined>(undefined);
   const idleModeRef = useRef<ControlsIdle>("hide");
-  const titleIdleRef = useRef<ControlsIdle>("show");
-  // Review rating when idle; "show" when the rating is off so it never keeps the timer alive.
-  const ratingIdleRef = useRef<ControlsIdle>("show");
   const revealRef = useRef<(source: string) => void>(() => {});
   const exitRef = useRef<(source: string) => void>(() => {});
   const [paused, setPaused] = useState(false);
+  // Position and length of the playing trailer, for the time code and progress bar.
+  const [progress, setProgress] = useState<{ t: number; d: number }>({ t: 0, d: 0 });
   // Sound on/off from the bar. Kept out of `settings` so toggling it doesn't
   // reload the clip (the hls effect depends on settings); saved as "audio".
   const [muted, setMuted] = useState(true);
@@ -534,6 +567,43 @@ export function TrailerPlayer() {
     };
   }, [settings?.showPlaylistInfo]);
 
+  // Steam's route wrapper keeps a transform for about 10s after the route
+  // opens (its opening animation, then an identity matrix until its class
+  // goes). A transformed ancestor makes our fixed, z-index 99999 player stack
+  // inside it, under Steam's own top bar and button hints (z-index 7000), so
+  // those showed over the screensaver for the first ~10s (Deck 2026-12-05,
+  // .P6bKJOwuOC8- traced over CEF). Override the transform on those wrappers
+  // while the player is up and put it back after. Moving the player to the
+  // body with a portal fixed the stacking but broke all controller input:
+  // Steam only sends gamepad events inside its nav root.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const overridden: { el: HTMLElement; prev: string; prevPriority: string }[] = [];
+    const clear = (when: string) => {
+      const root = rootRef.current;
+      const body = root?.ownerDocument?.body;
+      let added = 0;
+      for (let n = root?.parentElement ?? null; n && n !== body; n = n.parentElement) {
+        if (overridden.some((o) => o.el === n)) continue;
+        const view = n.ownerDocument.defaultView;
+        if (!view || view.getComputedStyle(n).transform === "none") continue;
+        overridden.push({ el: n, prev: n.style.getPropertyValue("transform"), prevPriority: n.style.getPropertyPriority("transform") });
+        n.style.setProperty("transform", "none", "important");
+        added += 1;
+      }
+      if (added) logEvent("INFO", "player: cleared transform on route wrapper", { when, count: added, total: overridden.length });
+    };
+    clear("mount");
+    const timers = [100, 400, 1000].map((ms) => window.setTimeout(() => clear(`${ms}ms`), ms));
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      for (const o of overridden) {
+        if (o.prev) o.el.style.setProperty("transform", o.prev, o.prevPriority);
+        else o.el.style.removeProperty("transform");
+      }
+    };
+  }, []);
+
   // Load playlist + settings on mount; the backend may return a partial list while
   // the background fill is running, so we also poll to append new clips as they arrive.
   useEffect(() => {
@@ -630,16 +700,10 @@ export function TrailerPlayer() {
     clipCountRef.current = clips.length;
   }, [clips.length]);
 
-  useEffect(() => {
-    idleModeRef.current = settings?.controlsIdle ?? "hide";
-    titleIdleRef.current = settings?.titleIdle ?? "show";
-    ratingIdleRef.current = settings?.showReviewRating ? settings?.ratingIdle ?? "hide" : "show";
-    // Only when nothing fades or hides is there nothing to time out.
-    if (idleModeRef.current === "show" && titleIdleRef.current === "show" && ratingIdleRef.current === "show") {
-      barVisibleRef.current = true;
-      setBarVisible(true);
-    }
-  }, [settings?.controlsIdle, settings?.titleIdle, settings?.ratingIdle, settings?.showReviewRating]);
+  // The player controls always hide when idle, and the title and rating swap
+  // with them (2026-12-05). controlsIdle, titleIdle and ratingIdle stay in
+  // saved settings but are no longer used; the hide / fade / stay options
+  // were dropped.
 
   // Show the bar and restart its hide timer.
   revealRef.current = (source: string) => {
@@ -649,7 +713,7 @@ export function TrailerPlayer() {
       setBarVisible(true);
       logEvent("DEBUG", "player controls shown", { source });
     }
-    if (idleModeRef.current !== "show" || titleIdleRef.current !== "show" || ratingIdleRef.current !== "show") {
+    if (idleModeRef.current !== "show") {
       hideTimerRef.current = window.setTimeout(() => {
         barVisibleRef.current = false;
         setBarVisible(false);
@@ -685,9 +749,14 @@ export function TrailerPlayer() {
     const sync = () => setPaused(v.paused);
     v.addEventListener("pause", sync);
     v.addEventListener("play", sync);
+    // timeupdate fires about four times a second while playing.
+    const tick = () => setProgress({ t: v.currentTime || 0, d: Number.isFinite(v.duration) ? v.duration : 0 });
+    const timeEvents = ["timeupdate", "durationchange", "loadedmetadata", "seeked", "emptied"];
+    timeEvents.forEach((e) => v.addEventListener(e, tick));
     return () => {
       v.removeEventListener("pause", sync);
       v.removeEventListener("play", sync);
+      timeEvents.forEach((e) => v.removeEventListener(e, tick));
     };
   }, []);
 
@@ -823,8 +892,7 @@ export function TrailerPlayer() {
   }, [current, clips.length, settings]);
 
   const showControls = clips.length > 0;
-  const idleMode: ControlsIdle = settings?.controlsIdle ?? "hide";
-  const titleIdle: ControlsIdle = settings?.titleIdle ?? "show";
+  const idleMode: ControlsIdle = "hide";
   const showStore = !!settings?.showStoreLink && !!current;
   const hasBar = showControls || showStore;
 
@@ -834,10 +902,31 @@ export function TrailerPlayer() {
   // skip (Bazzite 2026-12-02, input trace showed focus + controller and no
   // button). DOM focus() moves Steam's gamepad focus too (its nodes follow
   // OnDOMFocus; checked over CEF the same day).
+  // The review rating's width (top right), so the title stops before it.
+  const ratingRef = useRef<HTMLDivElement | null>(null);
+  const [ratingWidth, setRatingWidth] = useState(0);
+  const ratingShown = !!(settings?.showReviewRating && current?.review);
+  useEffect(() => {
+    const el = ratingRef.current;
+    if (!ratingShown || !el) {
+      setRatingWidth(0);
+      return;
+    }
+    const measure = () => setRatingWidth(Math.round(el.getBoundingClientRect().width));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ratingShown, current?.appid, settings?.reviewRatingSize]);
+  // The bottom bar row (initial focus goes to its first button).
+  const barRowRef = useRef<HTMLDivElement | null>(null);
+
   const initialFocusDoneRef = useRef(false);
   useEffect(() => {
     if (!hasBar || initialFocusDoneRef.current) return;
-    const btn = barRef.current?.querySelector("button") as HTMLButtonElement | null;
+    // The bottom bar's first button (previous), not Store above it.
+    const btn = (barRowRef.current ?? barRef.current)?.querySelector("button") as HTMLButtonElement | null;
     if (!btn) {
       logEvent("DEBUG", "player initial focus: no bar button yet", {});
       return;
@@ -860,8 +949,10 @@ export function TrailerPlayer() {
   // it for B and the D-pad), but the highlight only shows while the bar is up
   // (with "Stay visible", until B puts the controls away).
   const highlighted = barVisible ? focusedControl : null;
-  const titleOpacity = barVisible ? 1 : idleOpacity(titleIdle);
-  const controlsPos = isControlsPosition(settings?.controlsPosition) ? settings!.controlsPosition : "bottom-right";
+  // Title and rating sit where the bottom bar goes: hidden while the controls
+  // are up, and while they're away they follow their "when idle" setting.
+  const titleOpacity = barVisible ? 0 : 1;
+  const ratingOpacity = barVisible ? 0 : 1;
 
   // Look up the playing game's wishlist state so the bookmark shows filled.
   useEffect(() => {
@@ -936,6 +1027,35 @@ export function TrailerPlayer() {
     pendingStoreRef.current = { page, appid };
     Navigation.NavigateBack();
   };
+  // D-pad up/down on the bottom bar change the volume (only the slider shows
+  // while the controls are hidden). The bar is the only row, so there is
+  // nothing to move to. Uses Steam's onMoveUp / onMoveDown: when a row can't
+  // move focus itself, Steam's nav node (OnNavigationEvent) calls these, and
+  // only passes the press on to the parent if they return false. Checked
+  // on the Deck 2026-12-05 with FocusNavController.DispatchVirtualButtonClick:
+  // an onGamepadDirection handler on the outer column ran after the column
+  // had already moved focus, and one on the row stopped the move between
+  // rows altogether.
+  const rowMove = (dir: "up" | "down") => (): boolean => {
+    traceInput("volume", { dir, focused: focusedControl, barVisible: barVisibleRef.current });
+    if (barVisibleRef.current) revealRef.current("volume");
+    else quietInputAtRef.current = Date.now();
+    adjustVolume(dir);
+    return true;
+  };
+  // Steam's Focusable takes onMoveUp / onMoveDown; @decky/ui's typings omit them.
+  const rowMoveProps = { onMoveUp: rowMove("up"), onMoveDown: rowMove("down") } as Record<string, unknown>;
+
+  // L2 / R2: jump back or forward in the playing trailer.
+  const seek = (dir: "rewind" | "forward") => {
+    const v = videoRef.current;
+    if (!v) return;
+    const from = v.currentTime || 0;
+    const to = seekTarget(from, v.duration, dir === "forward" ? SEEK_STEP_SECONDS : -SEEK_STEP_SECONDS);
+    v.currentTime = to;
+    setProgress({ t: to, d: Number.isFinite(v.duration) ? v.duration : 0 });
+    logEvent("INFO", `player control: ${dir}`, { appid: current?.appid, from: Math.round(from), to: Math.round(to) });
+  };
   const step = (dir: "prev" | "next") => {
     setIndex((i) => (dir === "next" ? nextIndex(i, clips.length) : prevIndex(i, clips.length)));
     logEvent("INFO", `player control: ${dir}`, { from: index, total: clips.length });
@@ -995,6 +1115,7 @@ export function TrailerPlayer() {
 
   return (
     <div
+      ref={rootRef}
       style={{ position: "fixed", inset: 0, background: "black", zIndex: 99999 }}
       onClick={() => revealRef.current("click")}
     >
@@ -1008,7 +1129,7 @@ export function TrailerPlayer() {
         <div
           style={{
             position: "absolute",
-            top: debugOverlayTop(controlsPos, showControls || showStore),
+            top: 16,
             left: 16,
             padding: "8px 12px",
             background: "rgba(0,0,0,0.6)",
@@ -1032,53 +1153,43 @@ export function TrailerPlayer() {
         <div
           style={{
             position: "absolute",
-            left: 40,
-            bottom: 40,
+            left: EDGE,
+            // Bottom left corner, in the bottom bar's place: it swaps with the
+            // controls (2026-12-05). The review rating is bottom right.
+            bottom: BOTTOM_ROW_PX,
             color: "white",
             textShadow: TITLE_OUTLINE,
-            fontSize: 30,
+            fontSize: TITLE_FONT_PX,
             fontWeight: 700,
-            maxWidth: titleMaxWidth(controlsPos, showControls || showStore),
+            maxWidth: titleMaxWidth(ratingWidth),
           }}
         >
-          {settings?.showReviewRating && current.review && (
+          {/* Title, sized to sit with the 32px controls; stops before the
+              review rating in the bottom right corner. */}
+          <div style={{ display: "flex", alignItems: "baseline", gap: 12, minWidth: 0 }}>
             <div
               style={{
-                marginBottom: 4,
-                // Above the title so the title keeps its low spot. Comes up
-                // with the controls; when idle it follows its own setting.
-                opacity: barVisible ? 1 : idleOpacity(settings.ratingIdle ?? "hide"),
+                flex: "0 1 auto",
+                minWidth: 0,
+                opacity: titleOpacity,
                 transition: "opacity 200ms ease",
-                fontSize: reviewFontSize(settings.reviewRatingSize),
-                fontWeight: 600,
-                // Steam store's review summary blue.
-                color: "#66c0f4",
-                textShadow: INFO_OUTLINE,
+                lineHeight: 1.2,
+                // Wrap long titles at a word break; at most two lines.
+                whiteSpace: "normal",
+                overflowWrap: "break-word",
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+                // overflow: hidden (needed for the two-line clamp) also clipped the
+                // 2px outline on the last letter (Deck, 2026-11-29). Room inside,
+                // offset by a negative margin so the title doesn't move.
+                padding: "4px 6px",
+                margin: "-4px -6px",
               }}
             >
-              {reviewText(current.review)}
+              {truncateTitle(current.name, TITLE_MAX_CHARS)}
             </div>
-          )}
-          <div
-            style={{
-              opacity: titleOpacity,
-              transition: "opacity 200ms ease",
-              lineHeight: 1.15,
-              // Wrap long titles at a word break; at most two lines.
-              whiteSpace: "normal",
-              overflowWrap: "break-word",
-              display: "-webkit-box",
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: "vertical",
-              overflow: "hidden",
-              // overflow: hidden (needed for the two-line clamp) also clipped the
-              // 2px outline on the last letter (Deck, 2026-11-29). Room inside,
-              // offset by a negative margin so the title doesn't move.
-              padding: "4px 6px",
-              margin: "-4px -6px",
-            }}
-          >
-            {truncateTitle(current.name, TITLE_MAX_CHARS)}
           </div>
           {settings?.showPlaylistInfo &&
             playlistInfoLines(playlistInfo, current, index, clips.length).map((line, i) => (
@@ -1100,15 +1211,37 @@ export function TrailerPlayer() {
             ))}
         </div>
       )}
+      {current && settings?.showReviewRating && current.review && (
+        // Review rating in the bottom right corner, in the bottom bar's place
+        // like the title (2026-12-05).
+        <div
+          ref={ratingRef}
+          style={{
+            position: "absolute",
+            bottom: BOTTOM_ROW_PX,
+            right: EDGE,
+            whiteSpace: "nowrap",
+            // Comes up with the controls; when idle it follows its own setting.
+            opacity: ratingOpacity,
+            transition: "opacity 200ms ease",
+            fontSize: reviewFontSize(settings.reviewRatingSize),
+            fontWeight: 600,
+            // Steam store's review summary blue.
+            color: "#66c0f4",
+            textShadow: INFO_OUTLINE,
+            pointerEvents: "none",
+          }}
+        >
+          {reviewText(current.review)}
+        </div>
+      )}
       {settings?.showPlaylistInfo && (
         // Preload state per playlist, most played first (debug).
         <div
           style={{
             position: "absolute",
             right: 16,
-            // Top right, level with the stats box on the left; below the control
-            // bar when that is top right too.
-            top: controlsPos === "top-right" ? 56 + 48 + 12 : 16,
+            top: 16,
             maxWidth: 420,
             padding: "8px 12px",
             background: "rgba(0,0,0,0.6)",
@@ -1131,7 +1264,7 @@ export function TrailerPlayer() {
         <div
           style={{
             position: "absolute",
-            ...noteOffsets(controlsPos),
+            ...noteOffsets(),
             maxWidth: 520,
             padding: "10px 16px",
             borderRadius: 6,
@@ -1152,8 +1285,8 @@ export function TrailerPlayer() {
           key={hotkeyFlash.key}
           style={{
             position: "absolute",
-            bottom: 36,
-            right: 40,
+            bottom: ABOVE_BAR + CLUSTER_HEIGHT + 12,
+            right: EDGE,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -1170,6 +1303,8 @@ export function TrailerPlayer() {
           <style>{HOTKEY_FLASH_CSS}</style>
           {hotkeyFlash.icon === "prev" && <FaStepBackward />}
           {hotkeyFlash.icon === "next" && <FaStepForward />}
+          {hotkeyFlash.icon === "rewind" && <FaBackward />}
+          {hotkeyFlash.icon === "forward" && <FaForward />}
           {hotkeyFlash.icon === "pause" && <FaPause />}
           {hotkeyFlash.icon === "play" && <FaPlay />}
           {hotkeyFlash.icon === "unmuted" && <FaVolumeUp />}
@@ -1188,7 +1323,7 @@ export function TrailerPlayer() {
             <div
               style={{
                 position: "absolute",
-                ...noteOffsets(controlsPos),
+                ...noteOffsets(),
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "center",
@@ -1229,7 +1364,7 @@ export function TrailerPlayer() {
           )}
       {(showControls || showStore) && (
         <Focusable
-          flow-children="horizontal"
+          flow-children="column"
           onCancelButton={() => {
             traceInput("B");
             // Like Steam's video player: with the controls up, B puts them
@@ -1270,57 +1405,56 @@ export function TrailerPlayer() {
             hotkeyFlashTimerRef.current = window.setTimeout(() => setHotkeyFlash(null), HOTKEY_FLASH_MS);
             if (action === "pause") togglePause();
             else if (action === "mute") toggleMute("R3");
-            else step(action);
+            else if (action === "rewind" || action === "forward") {
+              seek(action);
+              // Bring the bar up so the time code and progress show where it landed.
+              revealRef.current("seek");
+            } else {
+              step(action);
+              // Optional: show the controls briefly with a skip (the usual
+              // reveal, so they hide again after CONTROLS_HIDE_MS). Only for
+              // the Hide idle mode while they're hidden; with Fade or Stay
+              // visible they're already on screen.
+              if (settings?.showControlsOnSkip && idleModeRef.current === "hide" && !barVisibleRef.current) {
+                revealRef.current("skip");
+              }
+            }
           }}
           onOptionsButton={() => exitRef.current("Y")}
           onMenuButton={() => exitRef.current("menu")}
           onGamepadDirection={(evt: GamepadEvent) => {
-            // Up/down change the volume from anywhere and only show the
-            // slider; left/right bring up the bar. Handled here on the bar:
-            // a direction handler on the speaker button itself (with
-            // stopPropagation) left Steam's focus stuck on it.
-            const b = evt.detail.button;
-            traceInput("direction", { button: b });
-            if (b === GamepadButton.DIR_UP || b === GamepadButton.DIR_DOWN) {
-              quietInputAtRef.current = Date.now();
-              adjustVolume(b === GamepadButton.DIR_UP ? "up" : "down");
-            } else {
-              revealRef.current("dpad");
-            }
+            // Reached here only when a row let the press through (see
+            // rowDirection): left/right along a row, or up/down between rows.
+            traceInput("direction", { button: evt.detail.button, focused: focusedControl });
+            revealRef.current("dpad");
           }}
           onClick={(e: React.MouseEvent) => e.stopPropagation()}
           style={{
+            // Holds the bottom bar and the Store / wishlist group above it.
+            // Empty space in it passes clicks through to the player.
             position: "absolute",
-            ...barOffsets(controlsPos),
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: ABOVE_BAR + CLUSTER_HEIGHT + 40,
+            pointerEvents: "none",
             opacity: barVisible ? 1 : idleOpacity(idleMode),
             transition: "opacity 200ms ease",
-            display: "flex",
-            gap: 6,
-            padding: 6,
-            borderRadius: 6,
-            background: STEAM.bar,
-            border: `1px solid ${STEAM.barBorder}`,
-            boxShadow: "0 4px 16px rgba(0,0,0,0.6)",
           }}
         >
           {settings?.showUpNext && showControls && upNextText(clips.map((c) => c.name), index) && (
-            // Up next, left-aligned just outside the bar (above it at the
-            // bottom, below it at the top). Inside the bar so it shows, fades
-            // and hides with it.
+            // Up next, just above the bar on the right.
             <div
               style={{
                 position: "absolute",
-                left: 0,
-                ...(controlsPos.startsWith("top") ? { top: "calc(100% + 6px)" } : { bottom: "calc(100% + 6px)" }),
+                right: EDGE,
+                bottom: ABOVE_BAR,
+                maxWidth: "45%",
                 whiteSpace: "nowrap",
-                // At most a little wider than the bar, so a long name can't
-                // run off the screen edge next to a right-side bar.
-                maxWidth: "calc(100% + 30px)",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 // Room for the 1px outline, which overflow: hidden would clip.
                 padding: "1px 2px",
-                marginLeft: -2,
                 color: "#66c0f4",
                 fontSize: reviewFontSize(settings.reviewRatingSize),
                 fontWeight: 600,
@@ -1334,54 +1468,104 @@ export function TrailerPlayer() {
               )}
             </div>
           )}
-          {showStore && (
-            <TtButton
-              style={storeButton(highlighted === "store")}
-              onFocus={() => {
-                setFocusedControl("store");
-                softRevealRef.current("focus");
-              }}
-              onBlur={() => setFocusedControl((f) => (f === "store" ? null : f))}
-              onClick={act(openStore)}
-            >
-              <FaShoppingCart />
-              Store
-            </TtButton>
-          )}
-          {showStore && (
-            <TtButton
-              style={wishlistButton(highlighted === "wishlist")}
-              onFocus={() => {
-                setFocusedControl("wishlist");
-                softRevealRef.current("focus");
-              }}
-              onBlur={() => setFocusedControl((f) => (f === "wishlist" ? null : f))}
-              onClick={act(inLibrary ? openLibrary : () => void toggleWishlist())}
-            >
-              {inLibrary ? <LibraryIcon /> : wishlisted ? <FaBookmark /> : <FaRegBookmark />}
-            </TtButton>
-          )}
-          {showControls && ([
-            ["prev", <FaStepBackward />, () => step("prev")],
-            ["pause", paused ? <FaPlay /> : <FaPause />, togglePause],
-            ["next", <FaStepForward />, () => step("next")],
-          ] as [ControlId, React.ReactNode, () => void][]).map(([id, label, onClick]) => (
-            <TtButton
-              key={id}
-              style={iconButton(highlighted === id)}
-              onFocus={() => {
-                setFocusedControl(id);
-                softRevealRef.current("focus");
-              }}
-              onBlur={() => setFocusedControl((f) => (f === id ? null : f))}
-              onClick={act(onClick)}
-            >
-              {label}
-            </TtButton>
-          ))}
           {showControls && (
+            // Bottom bar, like Steam's video player: transport, time code,
+            // progress, volume, then Store and wishlist at the right end. The
+            // only row of controls, so D-pad left/right walk all of it.
+            <Focusable
+              ref={barRowRef}
+              flow-children="row"
+              {...rowMoveProps}
+              style={{
+                position: "absolute",
+                left: BAR_SIDE_PX,
+                right: BAR_SIDE_PX,
+                bottom: BOTTOM_BAR_OFFSET,
+                height: BOTTOM_BAR_HEIGHT,
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                padding: `0 ${BAR_PADDING_PX}px`,
+                boxSizing: "border-box",
+                borderRadius: 6,
+                background: "rgba(14, 20, 27, 0.85)",
+                border: `1px solid ${STEAM.barBorder}`,
+                boxShadow: "0 4px 16px rgba(0,0,0,0.6)",
+                pointerEvents: "auto",
+              }}
+            >
+              {([
+                ["prev", <FaStepBackward />, () => step("prev")],
+                ["pause", paused ? <FaPlay /> : <FaPause />, togglePause],
+                ["next", <FaStepForward />, () => step("next")],
+              ] as [ControlId, React.ReactNode, () => void][]).map(([id, label, onClick]) => (
+                <TtButton
+                  key={id}
+                  style={barButton(highlighted === id)}
+                  onFocus={() => {
+                    setFocusedControl(id);
+                    softRevealRef.current("focus");
+                  }}
+                  onBlur={() => setFocusedControl((f) => (f === id ? null : f))}
+                  onClick={act(onClick)}
+                >
+                  {label}
+                </TtButton>
+              ))}
+              <div
+                style={{
+                  marginLeft: 6,
+                  fontSize: 13,
+                  fontVariantNumeric: "tabular-nums",
+                  color: STEAM.text,
+                  whiteSpace: "nowrap",
+                  minWidth: 78,
+                  textAlign: "center",
+                }}
+              >
+                {formatTime(progress.t)} / {formatTime(progress.d)}
+              </div>
+              <div
+                // Progress; a touch or click on it jumps there.
+                onClick={(e: React.MouseEvent<HTMLDivElement>) => {
+                  const v = videoRef.current;
+                  const r = e.currentTarget.getBoundingClientRect();
+                  if (!v || !r.width || !Number.isFinite(v.duration)) return;
+                  const to = seekTarget(0, v.duration, ((e.clientX - r.left) / r.width) * v.duration);
+                  v.currentTime = to;
+                  logEvent("INFO", "player control: seek by tap", { appid: current?.appid, to: Math.round(to) });
+                }}
+                style={{ flex: 1, height: 20, display: "flex", alignItems: "center", margin: "0 8px", cursor: "pointer" }}
+              >
+                <div style={{ position: "relative", width: "100%", height: 4, borderRadius: 2, background: "rgba(255,255,255,0.22)" }}>
+                  <div
+                    style={{
+                      position: "absolute",
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: `${progressFraction(progress.t, progress.d) * 100}%`,
+                      borderRadius: 2,
+                      background: STEAM_BLUE,
+                    }}
+                  />
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: "50%",
+                      left: `${progressFraction(progress.t, progress.d) * 100}%`,
+                      width: 10,
+                      height: 10,
+                      marginLeft: -5,
+                      marginTop: -5,
+                      borderRadius: "50%",
+                      background: "#ffffff",
+                    }}
+                  />
+                </div>
+              </div>
               <TtButton
-                style={iconButton(highlighted === "mute")}
+                style={barButton(highlighted === "mute")}
                 onFocus={() => {
                   setFocusedControl("mute");
                   softRevealRef.current("focus");
@@ -1392,6 +1576,36 @@ export function TrailerPlayer() {
               >
                 {muted ? <FaVolumeMute /> : <FaVolumeUp />}
               </TtButton>
+              {showStore && (
+                // Store and wishlist (or library) at the right end of the bar.
+                <>
+                  <div style={{ width: 1, height: 20, margin: "0 4px", background: STEAM.barBorder }} />
+              <TtButton
+                style={barStoreButton(highlighted === "store")}
+                onFocus={() => {
+                  setFocusedControl("store");
+                  softRevealRef.current("focus");
+                }}
+                onBlur={() => setFocusedControl((f) => (f === "store" ? null : f))}
+                onClick={act(openStore)}
+              >
+                <FaShoppingCart />
+                Store
+              </TtButton>
+              <TtButton
+                style={barWishlistButton(highlighted === "wishlist")}
+                onFocus={() => {
+                  setFocusedControl("wishlist");
+                  softRevealRef.current("focus");
+                }}
+                onBlur={() => setFocusedControl((f) => (f === "wishlist" ? null : f))}
+                onClick={act(inLibrary ? openLibrary : () => void toggleWishlist())}
+              >
+                {inLibrary ? <LibraryIcon /> : wishlisted ? <FaBookmark /> : <FaRegBookmark />}
+              </TtButton>
+                </>
+              )}
+            </Focusable>
           )}
         </Focusable>
       )}

@@ -24,8 +24,11 @@ handles its own display. The plugin just keeps playing trailers until you press 
 1. Install via the releases page ZIP (latest) for the first time. After this, you can use the built-in updater
 2. The screensaver activates after your configured idle time
 3. Press B (or X, Y or Escape) to close it. While the player controls are up, the first B only puts them away. X pauses instead when Button shortcuts is on. The D-pad, A or a touch brings up the player
-   controls (store, wishlist, previous, pause, next), which fade out again after a few
-   seconds. "Player controls when idle" in the Quick Access panel picks Hide, Fade or Stay visible.
+   controls, which hide again after a few seconds. Like Steam's own video player they sit in a
+   thin bar along the bottom: previous, pause, next, the time code, a progress bar you can tap, the
+   speaker, and Store and wishlist at the right end. When the controls go away, the
+   game title takes their place in the bottom left corner and the review rating in the bottom right.
+   On the D-pad, left and right move along the bar and up and down change the volume.
    The store button opens the game's store page over the screensaver, and B from there goes back
    to the same trailer where it left off (with a Steam PIN set, it locks and closes instead). For a
    game already in your library, the wishlist bookmark becomes a library button (three bars) that
@@ -40,8 +43,8 @@ handles its own display. The plugin just keeps playing trailers until you press 
 | Trailers | Source: Latest, Popular, Trending, Random, Tags, or For you. Tags opens a picker for up to 10 Steam tags; For you uses your public wishlist and owned games played under an hour |
 | Play audio | Muted by default (a screensaver probably should not blare). On the player, D-pad up or down changes the volume and shows a small slider without bringing up the controls. The speaker button or a click of the right stick (R3) mutes or unmutes, and R3 flashes a speaker icon in the corner |
 | Start after idle | 0 follows Steam's dim timeout. Otherwise 5 to 60 minutes |
-| Button shortcuts | Settings > Player. Off by default. L1 or L2 plays the previous trailer, R1 or R2 the next, and X pauses or plays instead of closing the screensaver. They work without bringing up the controls |
-| Show review rating | Settings > Player. Off by default. Steam's overall user review rating, like Very Positive (92%), in small blue text above the game title. It comes up with the player controls, and Review rating when idle picks whether it then hides, fades or stays |
+| Button shortcuts | Settings > Player. Off by default. L1 plays the previous trailer and R1 the next, L2 and R2 jump back or forward 10 seconds (and bring up the bar so you can see where you are), and X pauses or plays instead of closing the screensaver. They work without bringing up the controls, unless Show controls on skip is on, which brings them up for a few seconds with each skip while they're hidden |
+| Show review rating | Settings > Player. Off by default. Steam's overall user review rating, like Very Positive (92%), in small blue text in the bottom right corner of the screen while the player controls are away |
 | Show up next | Settings > Player. Off by default. The next game's name in the same blue text, just above the player controls. "Info text size" picks Small, Medium (default) or Large for both |
 
 ## Content controls

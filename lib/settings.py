@@ -22,7 +22,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "preloadPlaylists": True,   # load a small first batch of every source at startup
     "controlsIdle": "hide",  # player bar when idle: hide | fade | show
     "titleIdle": "show",  # game title when idle: hide | fade | show
-    "ratingIdle": "hide",  # review rating when idle: hide | fade | show
+    "ratingIdle": "show",  # review rating while the controls are away: hide | fade | show
     # Content controls (see lib/content_policy.py)
     "familyFriendly": False,
     "blockedDescriptors": list(DEFAULT_BLOCKED_DESCRIPTORS),
@@ -39,6 +39,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "reviewRatingSize": "medium",  # small | medium | large; also sizes the up next text
     "showUpNext": False,  # "Up next" + playlist position above the player controls
     "buttonShortcuts": False,  # L1/L2 prev, R1/R2 next, X pause (X exits when off)
+    "showControlsOnSkip": False,  # a shortcut skip also brings the controls up briefly
     "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
 }
 
@@ -118,11 +119,12 @@ def load_settings(path: Path) -> dict[str, Any]:
     if merged["titleIdle"] not in CONTROLS_IDLE_MODES:
         merged["titleIdle"] = "show"
     if merged["ratingIdle"] not in CONTROLS_IDLE_MODES:
-        merged["ratingIdle"] = "hide"
+        merged["ratingIdle"] = "show"
     merged["blockedDescriptors"] = clean_descriptors(merged["blockedDescriptors"])
     merged["familyFriendly"] = bool(merged["familyFriendly"])
     merged["blockAdultTags"] = bool(merged["blockAdultTags"])
     merged["buttonShortcuts"] = bool(merged["buttonShortcuts"])
+    merged["showControlsOnSkip"] = bool(merged["showControlsOnSkip"])
     merged["showReviewRating"] = bool(merged["showReviewRating"])
     merged["showUpNext"] = bool(merged["showUpNext"])
     if merged["reviewRatingSize"] not in TEXT_SIZES:
@@ -149,11 +151,12 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
     if current["titleIdle"] not in CONTROLS_IDLE_MODES:
         current["titleIdle"] = "show"
     if current["ratingIdle"] not in CONTROLS_IDLE_MODES:
-        current["ratingIdle"] = "hide"
+        current["ratingIdle"] = "show"
     current["blockedDescriptors"] = clean_descriptors(current["blockedDescriptors"])
     current["familyFriendly"] = bool(current["familyFriendly"])
     current["blockAdultTags"] = bool(current["blockAdultTags"])
     current["buttonShortcuts"] = bool(current["buttonShortcuts"])
+    current["showControlsOnSkip"] = bool(current["showControlsOnSkip"])
     current["showReviewRating"] = bool(current["showReviewRating"])
     current["showUpNext"] = bool(current["showUpNext"])
     if current["reviewRatingSize"] not in TEXT_SIZES:

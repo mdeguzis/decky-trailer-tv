@@ -11,11 +11,14 @@ export const CONTROLS_POSITION_OPTIONS: { data: ControlsPosition; label: string 
   { data: "top-left", label: "Top left" },
 ];
 
-const EDGE = 40;
-const BAR_HEIGHT = 48; // 32px buttons + 2 x 6px padding + border, rounded up
-// Steam's own top bar (search, notifications, clock) can draw over the top of
-// the player; on the Deck it covered half the bar at top: 24 (2026-11-29).
-const TOP = 56;
+// The bottom bar is BAR_SIDE_PX in from each side, with a 1px border and
+// BAR_PADDING_PX inside, so its first and last buttons are EDGE from the
+// screen edge. Everything else on the player (title, rating, Store row,
+// notes) lines up on that same edge (2026-12-05: the Store row sat 5px
+// further in than the speaker button).
+export const BAR_SIDE_PX = 24;
+export const BAR_PADDING_PX = 10;
+export const EDGE = BAR_SIDE_PX + 1 + BAR_PADDING_PX;
 
 export type ControlsIdle = "hide" | "fade" | "show";
 
@@ -34,44 +37,40 @@ export function isControlsPosition(v: unknown): v is ControlsPosition {
   return v === "bottom-right" || v === "top-left" || v === "top-right";
 }
 
-/** Absolute offsets for the control bar. */
-export function barOffsets(pos: ControlsPosition): Record<string, number> {
-  switch (pos) {
-    case "top-left":
-      return { top: TOP, left: EDGE };
-    case "top-right":
-      return { top: TOP, right: EDGE };
-    default:
-      return { bottom: 36, right: EDGE };
-  }
-}
+// Bottom bar layout (2026-12-04), like Steam's own video player: a thin
+// full-width bar along the bottom (transport, time code, progress, volume),
+// with Store and wishlist above it on the right and the title above it on the
+// left. Replaced the floating bar that could sit in three corners (the
+// "Controls position" setting); controlsPosition stays in saved settings but
+// is no longer used.
 
-/** The wishlist note sits just inside the bar: below it at the top, above it at the bottom. */
-export function noteOffsets(pos: ControlsPosition): Record<string, number> {
-  const gap = 10;
-  switch (pos) {
-    case "top-left":
-      return { top: TOP + BAR_HEIGHT + gap, left: EDGE };
-    case "top-right":
-      return { top: TOP + BAR_HEIGHT + gap, right: EDGE };
-    default:
-      return { bottom: 36 + BAR_HEIGHT + gap, right: EDGE };
-  }
-}
+/** Bar's distance from the bottom edge, and its height (30px buttons + padding). */
+export const BOTTOM_BAR_OFFSET = 16;
+export const BOTTOM_BAR_HEIGHT = 46;
+/** Bottom offset for the row above the bar (title, Store, wishlist). */
+export const ABOVE_BAR = BOTTOM_BAR_OFFSET + BOTTOM_BAR_HEIGHT + 12;
+/** Height of the Store / wishlist buttons above the bar. */
+export const CLUSTER_HEIGHT = 32;
 
-/** The debug overlay lives top-left; push it down when the bar is there too. */
-export function debugOverlayTop(pos: ControlsPosition, barVisible: boolean): number {
-  return barVisible && pos === "top-left" ? TOP + BAR_HEIGHT + 12 : 16;
+/** The wishlist note and volume slider sit just above the bottom bar on the right. */
+export function noteOffsets(): Record<string, number> {
+  return { bottom: ABOVE_BAR + 4, right: EDGE };
 }
 
 /**
- * Width the title may use. Long titles wrap onto a second line at a word
- * break; only the bottom-right bar shares the title's row, so only then does
- * the title stop short of it (with a little room to spare, per feedback).
+ * Width the title may use: up to whatever shares its row on the right (the
+ * review rating in the top right corner), measured, plus a gap. Long titles wrap onto a second line at a word break.
+ * A fixed allowance went stale as buttons were added and a long title ran
+ * under them (Deck screenshot 2026-12-04, "Ken Follett's The Pillars of the
+ * Earth").
  */
-export function titleMaxWidth(pos: ControlsPosition, barVisible: boolean): string {
-  return barVisible && pos === "bottom-right" ? "calc(100% - 340px)" : "calc(100% - 80px)";
+export function titleMaxWidth(clusterWidthPx: number): string {
+  const w = Number.isFinite(clusterWidthPx) && clusterWidthPx > 0 ? clusterWidthPx : 0;
+  return w ? `calc(100% - ${Math.round(2 * EDGE + w + TITLE_BAR_GAP)}px)` : `calc(100% - ${2 * EDGE}px)`;
 }
+
+/** Space between the end of the title and the review rating. */
+export const TITLE_BAR_GAP = 24;
 
 /** Titles wrap to two lines; anything still longer than this is cut. */
 export const TITLE_MAX_CHARS = 90;
