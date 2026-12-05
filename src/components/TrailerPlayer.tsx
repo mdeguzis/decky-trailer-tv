@@ -222,6 +222,8 @@ type StorePage = "store" | "library";
 const TITLE_FONT_PX = 20;
 // Bottom of the title and review rating, in the bottom corners where the bar goes.
 const BOTTOM_ROW_PX = 36;
+// Top of the shortcut flash icon (pause, skip, seek, mute) in the top right corner.
+const FLASH_TOP_PX = 36;
 
 // Three stacked bars, like the icon the Steam store shows next to "In
 // Library". Steam's own Library icon (IconsModule.Library, the main menu) is
@@ -1285,7 +1287,8 @@ export function TrailerPlayer() {
           key={hotkeyFlash.key}
           style={{
             position: "absolute",
-            bottom: ABOVE_BAR + CLUSTER_HEIGHT + 12,
+            // Top right corner, out of the way of the bar and the title.
+            top: FLASH_TOP_PX,
             right: EDGE,
             display: "flex",
             alignItems: "center",
