@@ -1,4 +1,4 @@
-// Settings > Content controls. Family-friendly on top (it unticks and locks
+// Settings > Content. Family-friendly on top (it unticks and locks
 // everything below); then, like Steam's own Mature Content preferences, one
 // "show" box per content descriptor, defaulting to Steam's (only General Mature
 // Content), and copied from the user's Steam store preferences on first run.

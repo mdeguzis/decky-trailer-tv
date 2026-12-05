@@ -61,6 +61,8 @@ export interface Settings {
   showOwnershipIcon: boolean;
   /** Silence Steam's navigation sounds while the player is up. */
   muteNavSounds: boolean;
+  /** Games banned with the player's stop-sign button, newest first. */
+  skippedGames: import("./skipped").SkippedGame[];
   /** Content controls: no trailers for games already in your library. */
   skipOwnedGames: boolean;
   /** Windows / Mac / SteamOS + Linux icons to the left of the review rating. */

@@ -1,4 +1,4 @@
-// Settings > Content controls: Steam's content descriptors (ids and wording
+// Settings > Content: Steam's content descriptors (ids and wording
 // as the store uses them) and the adult user tags. Mirrors lib/content_policy.py.
 
 export const DESCRIPTORS: { id: number; label: string }[] = [

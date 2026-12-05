@@ -1,11 +1,13 @@
-import { Focusable } from "@decky/ui";
-import type { ReactNode } from "react";
+import { Focusable, TextField } from "@decky/ui";
+import { useState, type ReactNode } from "react";
+import { filterBySearch } from "../../lib/search";
 
 // Shared internals for the Trailer Playlist and Trailer History tabs. Both are
 // the same thing structurally -- a scrollable, focusable list of trailers with a
 // header and an optional top-right action -- they just differ in what each row
 // shows (ordered index + thumbnail for the upcoming playlist, a Store button for
-// history) and where the data comes from.
+// history) and where the data comes from. A search box above the list filters
+// it by name (lib/search.ts); rows keep their original numbers.
 
 export interface TrailerListItem {
   key: string;
@@ -52,6 +54,9 @@ export function TrailerListView({
   emptyText: string;
   loading?: boolean;
 }) {
+  const [query, setQuery] = useState("");
+  const shown = filterBySearch(items, query);
+  const searching = query.trim().length > 0;
   return (
     <Focusable style={{ display: "flex", flexDirection: "column", padding: 8 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: subheader ? 6 : 10 }}>
@@ -59,13 +64,29 @@ export function TrailerListView({
         {action}
       </div>
       {subheader && <div style={{ marginBottom: 10 }}>{subheader}</div>}
+      {!loading && items.length > 0 && (
+        <div style={{ marginBottom: 8 }}>
+          <TextField
+            label="Search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {searching && (
+            <div style={{ ...DIM, padding: "4px 4px 0" }}>
+              Showing {shown.length} of {items.length}
+            </div>
+          )}
+        </div>
+      )}
 
       {loading ? (
         <div style={DIM}>Loading...</div>
       ) : items.length === 0 ? (
         <div style={DIM}>{emptyText}</div>
+      ) : shown.length === 0 ? (
+        <div style={DIM}>Nothing matches "{query.trim()}".</div>
       ) : (
-        items.map((it) => (
+        shown.map((it) => (
           <Focusable key={it.key} style={ROW}>
             {it.index != null && (
               <span style={{ fontSize: 12, color: "#6d8799", width: 28, flexShrink: 0, textAlign: "right" }}>

@@ -2,6 +2,10 @@ import { useState } from "react";
 import { SidebarNavigation } from "@decky/ui";
 import type { SidebarNavigationPage } from "@decky/ui";
 import { SettingsTab } from "./tabs/SettingsTab";
+import { SectionTab } from "./tabs/SectionTab";
+import { SkippedTab } from "./tabs/SkippedTab";
+import { PlayerSettingsSection } from "./PlayerSettingsSection";
+import { ContentControlsSection } from "./ContentControlsSection";
 import { PlaylistTab } from "./tabs/PlaylistTab";
 import { HistoryTab } from "./tabs/HistoryTab";
 import { LogsTab } from "./tabs/LogsTab";
@@ -24,11 +28,49 @@ export function SettingsPage() {
   const [activePage, setActivePage] = useState(() => consumePendingSettingsTab() ?? "settings");
 
   const pages: (SidebarNavigationPage | "separator")[] = [
+    // One tab per settings area (2026-12-05; it was all one long page).
+    // "settings" stays the General tab's id so deep links still land there.
     {
-      title: "Settings",
+      title: "General",
       identifier: "settings",
       route: tabToRoute("settings"),
       content: <SettingsTab />,
+    },
+    {
+      title: "Player",
+      identifier: "player",
+      route: tabToRoute("player"),
+      content: (
+        <SectionTab>
+          <PlayerSettingsSection part="display" />
+        </SectionTab>
+      ),
+    },
+    {
+      title: "Controls",
+      identifier: "controls",
+      route: tabToRoute("controls"),
+      content: (
+        <SectionTab>
+          <PlayerSettingsSection part="controls" />
+        </SectionTab>
+      ),
+    },
+    {
+      title: "Content",
+      identifier: "content",
+      route: tabToRoute("content"),
+      content: (
+        <SectionTab>
+          <ContentControlsSection />
+        </SectionTab>
+      ),
+    },
+    {
+      title: "Skipped Games",
+      identifier: "skipped",
+      route: tabToRoute("skipped"),
+      content: <SkippedTab />,
     },
     {
       title: "Trailer Playlist",

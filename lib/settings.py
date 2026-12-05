@@ -44,7 +44,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "showOwnershipIcon": True,  # library / wishlist icon before the game title
     "muteNavSounds": False,  # silence Steam's navigation sounds while the player is up
     "showPlatforms": True,
-    "skipOwnedGames": False,  # content controls: no trailers for games already in your library  # Windows / Mac / SteamOS + Linux icons left of the rating
+    "skipOwnedGames": False,
+    "skippedGames": [],  # [{appid, name}] banned with the player's stop-sign button, newest first  # content controls: no trailers for games already in your library  # Windows / Mac / SteamOS + Linux icons left of the rating
     "hotkeys": None,  # set to DEFAULT_HOTKEYS below; see clean_hotkeys
     "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
 }
@@ -68,6 +69,27 @@ LEGACY_BUTTON_NAMES = {
     "L1": 5, "R1": 6, "L2": 7, "R2": 8, "X": 3, "Y": 4, "L3": 15, "R3": 16,
     "L4": 23, "L5": 24, "R4": 25, "R5": 26, "VIEW": 13, "MENU": 14, "LPAD": 20, "RPAD": 22,
 }
+
+
+MAX_SKIPPED = 1000  # mirrors src/lib/skipped.ts
+
+
+def clean_skipped(value: Any) -> list[dict[str, Any]]:
+    """[{appid, name}] with real app ids, no repeats (first wins), at most MAX_SKIPPED."""
+    out: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for entry in value if isinstance(value, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        appid = entry.get("appid")
+        if not isinstance(appid, int) or isinstance(appid, bool) or appid <= 0 or appid in seen:
+            continue
+        name = entry.get("name")
+        seen.add(appid)
+        out.append({"appid": appid, "name": name[:200] if isinstance(name, str) and name else f"App {appid}"})
+        if len(out) >= MAX_SKIPPED:
+            break
+    return out
 
 
 def _hotkey_button(value: Any) -> int | str | None:
@@ -191,6 +213,7 @@ def load_settings(path: Path) -> dict[str, Any]:
     merged["muteNavSounds"] = bool(merged["muteNavSounds"])
     merged["showPlatforms"] = bool(merged["showPlatforms"])
     merged["skipOwnedGames"] = bool(merged["skipOwnedGames"])
+    merged["skippedGames"] = clean_skipped(merged["skippedGames"])
     merged["hotkeys"] = clean_hotkeys(merged["hotkeys"])
     merged["showReviewRating"] = bool(merged["showReviewRating"])
     merged["showUpNext"] = bool(merged["showUpNext"])
@@ -229,6 +252,7 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
     current["muteNavSounds"] = bool(current["muteNavSounds"])
     current["showPlatforms"] = bool(current["showPlatforms"])
     current["skipOwnedGames"] = bool(current["skipOwnedGames"])
+    current["skippedGames"] = clean_skipped(current["skippedGames"])
     current["hotkeys"] = clean_hotkeys(current["hotkeys"])
     current["showReviewRating"] = bool(current["showReviewRating"])
     current["showUpNext"] = bool(current["showUpNext"])

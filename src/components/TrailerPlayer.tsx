@@ -25,6 +25,7 @@ import {
 } from "../lib/playerLayout";
 import { openStorePage } from "../lib/steamStore";
 import { isInLibrary, openLibraryPage, withoutOwned } from "../lib/library";
+import { addSkipped, withoutSkipped } from "../lib/skipped";
 import { attachButtonCatcher, createButtonCatcher, type CatchAllHost } from "../lib/buttonCatcher";
 import { leaveTrailerTv } from "../lib/exitNavigation";
 import {
@@ -149,7 +150,7 @@ const controlButton = (focused: boolean): React.CSSProperties => ({
   boxShadow: focused ? "0 0 0 2px #1a9fff" : "none",
 });
 
-type ControlId = "prev" | "pause" | "next" | "mute" | "store" | "wishlist";
+type ControlId = "prev" | "pause" | "next" | "mute" | "skip" | "store" | "wishlist";
 
 // Steam store's blue wishlist button (btnv6_blue_hoverfade).
 const wishlistButton = (focused: boolean): React.CSSProperties => ({
@@ -422,6 +423,8 @@ export function TrailerPlayer() {
   const stopSystemVolumeRef = useRef<(() => void) | null>(null);
   // Content controls > Skip games you own, read once the settings load.
   const skipOwnedRef = useRef(false);
+  // Games banned with the stop-sign button (settings.skippedGames).
+  const skippedRef = useRef<Set<number>>(new Set());
   // Debug overlay: the last button the player saw, so a new controller's
   // buttons (a PS4 / PS5 touchpad click, back grips) can be identified.
   const [lastInput, setLastInput] = useState<string>("none yet");
@@ -802,7 +805,14 @@ export function TrailerPlayer() {
         // Content controls > Skip games you own. Owned clips stay "known" so
         // later polls don't add them back.
         skipOwnedRef.current = !!s.skipOwnedGames;
-        const owned = withoutOwned(pl, skipOwnedRef.current);
+        skippedRef.current = new Set((s.skippedGames ?? []).map((g) => g.appid));
+        const notSkipped = withoutSkipped(pl, skippedRef.current);
+        if (notSkipped.length !== pl.length) {
+          logEvent("INFO", "playlist: left out skipped games", {
+            skipped: pl.length - notSkipped.length, source: "settings.skippedGames",
+          });
+        }
+        const owned = withoutOwned(notSkipped, skipOwnedRef.current);
         if (owned.skipped) {
           logEvent("INFO", "playlist: skipped games you own", {
             skipped: owned.skipped, kept: owned.kept.length, source: "collectionStore.allAppsCollection",
@@ -857,7 +867,7 @@ export function TrailerPlayer() {
           setClips((prev) => {
             const fresh = pl.filter((c) => !knownAppidsRef.current.has(c.appid));
             fresh.forEach((c) => knownAppidsRef.current.add(c.appid));
-            const incoming = withoutOwned(fresh, skipOwnedRef.current).kept;
+            const incoming = withoutOwned(withoutSkipped(fresh, skippedRef.current), skipOwnedRef.current).kept;
             if (incoming.length === 0) return prev;
             const next = [...prev, ...incoming];
             if (prev.length === 0) {
@@ -982,7 +992,7 @@ export function TrailerPlayer() {
             setClips((prev) => {
               const fresh = pl.filter((c) => !knownAppidsRef.current.has(c.appid));
               fresh.forEach((c) => knownAppidsRef.current.add(c.appid));
-              const incoming = withoutOwned(fresh, skipOwnedRef.current).kept;
+              const incoming = withoutOwned(withoutSkipped(fresh, skippedRef.current), skipOwnedRef.current).kept;
               if (incoming.length === 0) return prev;
               logEvent("DEBUG", "playlist wrap: appended clips", {
                 added: incoming.length,
@@ -1164,7 +1174,7 @@ export function TrailerPlayer() {
 
   // Look up the playing game's wishlist state so the bookmark shows filled
   // (and the library / wishlist icon before the title, when that's on).
-  // Hotkey mapping (Settings > Player > Customize hotkeys), cleaned so a bad
+  // Hotkey mapping (Settings > Controls > Customize hotkeys), cleaned so a bad
   // saved value can't break the buttons.
   const hotkeys = cleanHotkeys(settings?.hotkeys);
   const showOwnershipIcon = !!settings?.showOwnershipIcon;
@@ -1374,6 +1384,26 @@ export function TrailerPlayer() {
   const shortcutActionRef = useRef<(button: number) => boolean>(() => false);
   shortcutActionRef.current = (button: number) => !!shortcutAction(button, !!settings?.buttonShortcuts, hotkeys);
 
+  // The stop-sign button: never play this game again. Saved to
+  // settings.skippedGames (Settings > Skipped Games undoes it), dropped from
+  // this playlist, and the next trailer starts.
+  const skipGame = async () => {
+    if (!current) return;
+    const { appid, name } = current;
+    skippedRef.current.add(appid);
+    // The clip after it slides into this index; past the end wraps to 0.
+    const remaining = clips.filter((c) => c.appid !== appid);
+    setClips(remaining);
+    setIndex((i) => (i >= remaining.length ? 0 : i));
+    flashNote(`Won't play ${name} again. Undo it in Settings > Skipped Games.`);
+    try {
+      const fresh = await getSettings();
+      await saveSettings({ skippedGames: addSkipped(fresh.skippedGames ?? [], { appid, name }) });
+      logEvent("INFO", "player control: game skipped for good", { appid, name, source: "stop-sign button" });
+    } catch (e) {
+      logEvent("WARNING", "player control: saving skipped game failed", { appid, name, error: String(e) });
+    }
+  };
   const openStore = () => openPage("store");
   const openLibrary = () => openPage("library");
   // The store page or the game's library page, opened over the screensaver.
@@ -2113,10 +2143,22 @@ export function TrailerPlayer() {
               >
                 {muted ? <FaVolumeMute /> : <FaVolumeUp />}
               </TtButton>
+              <div style={{ width: 1, height: 20, margin: "0 4px", background: STEAM.barBorder }} />
+              {/* Stop sign: never play this game again (Settings > Skipped Games). */}
+              <TtButton
+                style={barButton(highlighted === "skip")}
+                onFocus={() => {
+                  setFocusedControl("skip");
+                  softRevealRef.current("focus");
+                }}
+                onBlur={() => setFocusedControl((f) => (f === "skip" ? null : f))}
+                onClick={act(() => void skipGame())}
+              >
+                <FaBan />
+              </TtButton>
               {showStore && (
                 // Store and wishlist (or library) at the right end of the bar.
                 <>
-                  <div style={{ width: 1, height: 20, margin: "0 4px", background: STEAM.barBorder }} />
               <TtButton
                 style={barStoreButton(highlighted === "store")}
                 onFocus={() => {
