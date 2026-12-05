@@ -16,6 +16,7 @@ import {
   truncateTitle,
 } from "../lib/playerLayout";
 import { openStorePage } from "../lib/steamStore";
+import { isInLibrary, openLibraryPage } from "../lib/library";
 import { beginStoreVisit, resumeIndex, takeStoreVisit, type StoreVisit } from "../lib/storeVisit";
 import { CONTROLLER_REVEAL_DELAY_MS, isQuietInput, shortcutAction } from "../lib/playerButtons";
 import { VOLUME_POPUP_MS, clampVolume, stepVolume } from "../lib/volume";
@@ -186,6 +187,21 @@ const TtButton = DialogButton as React.ComponentType<
 // screensaver doesn't immediately dismiss it.
 const INPUT_GRACE_MS = 700;
 
+type StorePage = "store" | "library";
+
+// Three stacked bars, like the icon the Steam store shows next to "In
+// Library". Steam's own Library icon (IconsModule.Library, the main menu) is
+// a 2x2 grid, so this is drawn here.
+function LibraryIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor" aria-hidden="true">
+      <rect x="1" y="2" width="14" height="2.6" rx="1" />
+      <rect x="1" y="6.7" width="14" height="2.6" rx="1" />
+      <rect x="1" y="11.4" width="14" height="2.6" rx="1" />
+    </svg>
+  );
+}
+
 // Auto-hide: the bar fades out after this long without input.
 const CONTROLS_HIDE_MS = 3500;
 
@@ -268,7 +284,10 @@ export function TrailerPlayer() {
   const [wishlisted, setWishlisted] = useState<boolean | null>(null);
   const [wishlistNote, setWishlistNote] = useState<string | null>(null);
   // Store page to open once this route has unmounted (see openStore).
-  const pendingStoreRef = useRef<number | null>(null);
+  const pendingStoreRef = useRef<{ page: StorePage; appid: number } | null>(null);
+  // The playing game is in the user's library: the bookmark becomes a
+  // library button that opens its library page.
+  const [inLibrary, setInLibrary] = useState(false);
   // Debug: what the playlist was built from (Settings > Debug > Show playlist info).
   const [playlistInfo, setPlaylistInfo] = useState<PlaylistInfo | null>(null);
   const failuresRef = useRef(0);
@@ -350,12 +369,13 @@ export function TrailerPlayer() {
       window.clearTimeout(softRevealTimerRef.current);
       window.__TRAILER_TV_ON_EXIT__?.();
       // The route is gone now, so this Back can no longer close the store.
-      const appid = pendingStoreRef.current;
-      if (appid != null) {
+      const pending = pendingStoreRef.current;
+      if (pending != null) {
         pendingStoreRef.current = null;
         window.setTimeout(() => {
-          logEvent("INFO", "store page: opening after player closed", { appid });
-          openStorePage(appid);
+          logEvent("INFO", `${pending.page} page: opening after player closed`, { appid: pending.appid });
+          if (pending.page === "library") openLibraryPage(pending.appid);
+          else openStorePage(pending.appid);
         }, 50);
       }
     };
@@ -847,9 +867,17 @@ export function TrailerPlayer() {
   useEffect(() => {
     setWishlisted(null);
     setWishlistNote(null);
+    setInLibrary(false);
     if (!showStore || !current) return;
     let live = true;
     const appid = current.appid;
+    // Already yours: no wishlist lookup, the button opens its library page.
+    const owned = isInLibrary(appid);
+    logEvent("DEBUG", "player: library check", { appid, inLibrary: owned, source: "collectionStore.allAppsCollection" });
+    if (owned) {
+      setInLibrary(true);
+      return;
+    }
     void isOnWishlist(appid).then((on) => {
       if (live) setWishlisted(on);
     });
@@ -883,25 +911,29 @@ export function TrailerPlayer() {
       flashNote(removing ? `Couldn't remove ${name} from your wishlist` : `Couldn't add ${name} to your wishlist`);
     }
   };
-  const openStore = () => {
+  const openStore = () => openPage("store");
+  const openLibrary = () => openPage("library");
+  // The store page or the game's library page, opened over the screensaver.
+  const openPage = (page: StorePage) => {
     if (!current) return;
     const appid = current.appid;
-    logEvent("INFO", "player control: store page", { appid, name: current.name, onTop: !hasPinRef.current });
+    logEvent("INFO", `player control: ${page} page`, { appid, name: current.name, onTop: !hasPinRef.current });
+    const open = page === "library" ? openLibraryPage : openStorePage;
     if (!hasPinRef.current) {
-      // Open the store on top; B from it comes back to this trailer at this
+      // Open it on top; B from it comes back to this trailer at this
       // point (the route remounts and resumes from the saved visit).
       beginStoreVisit({ appid, hlsUrl: current.hls_url, time: videoRef.current?.currentTime ?? 0, at: Date.now() });
-      openStorePage(appid);
+      open(appid);
       return;
     }
     // With a PIN: leave the screensaver the same way input does, locking
     // first, so the store button can never get past the lock screen.
     const lock = lockSteamScreen();
-    logEvent(lock.ok ? "INFO" : "WARNING", "lock_screen result", { ...lock, via: "store button" });
+    logEvent(lock.ok ? "INFO" : "WARNING", "lock_screen result", { ...lock, via: `${page} button` });
     // Opening the store right away lost a race: the player route took ~600ms
     // to close and that Back closed the store too (Deck log 2026-11-29). The
     // unmount cleanup opens it once the route is really gone.
-    pendingStoreRef.current = appid;
+    pendingStoreRef.current = { page, appid };
     Navigation.NavigateBack();
   };
   const step = (dir: "prev" | "next") => {
@@ -1324,9 +1356,9 @@ export function TrailerPlayer() {
                 softRevealRef.current("focus");
               }}
               onBlur={() => setFocusedControl((f) => (f === "wishlist" ? null : f))}
-              onClick={act(() => void toggleWishlist())}
+              onClick={act(inLibrary ? openLibrary : () => void toggleWishlist())}
             >
-              {wishlisted ? <FaBookmark /> : <FaRegBookmark />}
+              {inLibrary ? <LibraryIcon /> : wishlisted ? <FaBookmark /> : <FaRegBookmark />}
             </TtButton>
           )}
           {showControls && ([

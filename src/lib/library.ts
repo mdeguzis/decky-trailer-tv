@@ -1,0 +1,36 @@
+// "Is this game in my library?" for the player's library button, and opening
+// its library page. Checked on the Deck 2026-12-05: owned games are in
+// collectionStore.allAppsCollection.apps and their appStore overview says
+// BIsOwned(); a game you don't own (Baldur's Gate 3 there) has neither.
+
+import { Navigation } from "@decky/ui";
+import { logEvent } from "./backend";
+
+/** true / false when Steam's library can be read, null when it can't (outside Game Mode). */
+export function isInLibrary(appid: number): boolean | null {
+  const g = globalThis as any;
+  try {
+    const apps = g.collectionStore?.allAppsCollection?.apps;
+    if (apps && typeof apps.has === "function") return !!apps.has(appid);
+  } catch {
+    /* fall through to the overview */
+  }
+  try {
+    const getOverview = g.appStore?.GetAppOverviewByAppID;
+    if (typeof getOverview === "function") {
+      const overview = getOverview.call(g.appStore, appid);
+      if (!overview) return false;
+      return typeof overview.BIsOwned === "function" ? !!overview.BIsOwned() : true;
+    }
+  } catch {
+    /* unknown */
+  }
+  return null;
+}
+
+export const LIBRARY_ROUTE = (appid: number) => `/library/app/${appid}`;
+
+export function openLibraryPage(appid: number): void {
+  Navigation.Navigate(LIBRARY_ROUTE(appid));
+  logEvent("INFO", "library page: opened", { appid, route: LIBRARY_ROUTE(appid) });
+}
