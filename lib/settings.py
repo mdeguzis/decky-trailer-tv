@@ -39,7 +39,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "reviewRatingSize": "medium",  # small | medium | large; also sizes the up next text
     "showUpNext": False,  # "Up next" + playlist position above the player controls
     "buttonShortcuts": False,  # L1/L2 prev, R1/R2 next, X pause (X exits when off)
-    "showControlsOnSkip": False,  # a shortcut skip also brings the controls up briefly
+    "showControlsOnSkip": False,  # unused since 2026-12-05: every shortcut shows the controls briefly
+    "systemVolume": False,  # the player's volume slider drives Steam's system volume
+    "showOwnershipIcon": False,  # library / wishlist icon before the game title
+    "muteNavSounds": False,  # silence Steam's navigation sounds while the player is up
     "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
 }
 
@@ -125,6 +128,9 @@ def load_settings(path: Path) -> dict[str, Any]:
     merged["blockAdultTags"] = bool(merged["blockAdultTags"])
     merged["buttonShortcuts"] = bool(merged["buttonShortcuts"])
     merged["showControlsOnSkip"] = bool(merged["showControlsOnSkip"])
+    merged["systemVolume"] = bool(merged["systemVolume"])
+    merged["showOwnershipIcon"] = bool(merged["showOwnershipIcon"])
+    merged["muteNavSounds"] = bool(merged["muteNavSounds"])
     merged["showReviewRating"] = bool(merged["showReviewRating"])
     merged["showUpNext"] = bool(merged["showUpNext"])
     if merged["reviewRatingSize"] not in TEXT_SIZES:
@@ -157,6 +163,9 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
     current["blockAdultTags"] = bool(current["blockAdultTags"])
     current["buttonShortcuts"] = bool(current["buttonShortcuts"])
     current["showControlsOnSkip"] = bool(current["showControlsOnSkip"])
+    current["systemVolume"] = bool(current["systemVolume"])
+    current["showOwnershipIcon"] = bool(current["showOwnershipIcon"])
+    current["muteNavSounds"] = bool(current["muteNavSounds"])
     current["showReviewRating"] = bool(current["showReviewRating"])
     current["showUpNext"] = bool(current["showUpNext"])
     if current["reviewRatingSize"] not in TEXT_SIZES:

@@ -119,6 +119,27 @@ def test_show_controls_on_skip_off_by_default_and_saved(tmp_path):
     assert load_settings(path)["showControlsOnSkip"] is True
 
 
+def test_system_volume_off_by_default_and_saved(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["systemVolume"] is False
+    assert save_settings(path, {"systemVolume": 1})["systemVolume"] is True
+    assert load_settings(path)["systemVolume"] is True
+
+
+def test_ownership_icon_off_by_default_and_saved(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["showOwnershipIcon"] is False
+    assert save_settings(path, {"showOwnershipIcon": "yes"})["showOwnershipIcon"] is True
+    assert load_settings(path)["showOwnershipIcon"] is True
+
+
+def test_mute_nav_sounds_off_by_default_and_saved(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["muteNavSounds"] is False
+    assert save_settings(path, {"muteNavSounds": True})["muteNavSounds"] is True
+    assert load_settings(path)["muteNavSounds"] is True
+
+
 def test_button_shortcuts_off_by_default_and_saved(tmp_path):
     path = tmp_path / "settings.json"
     assert load_settings(path)["buttonShortcuts"] is False

@@ -9,6 +9,20 @@ import {
   TEXT_SIZE_OPTIONS,
 } from "../lib/playerLayout";
 
+// One button per line, so the control lists aren't a wall of text.
+function ButtonLines({ intro, lines }: { intro: string; lines: [string, string][] }) {
+  return (
+    <div>
+      <div style={{ marginBottom: 4 }}>{intro}</div>
+      {lines.map(([button, action]) => (
+        <div key={button}>
+          <span style={{ fontWeight: 600, color: "#dcdedf" }}>{button}</span>: {action}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function PlayerSettingsSection() {
   const [settings, setLocal] = useState<Settings | null>(null);
 
@@ -27,7 +41,33 @@ export function PlayerSettingsSection() {
       <PanelSectionRow>
         <Field
           label="Player controls"
-          description="The D-pad or A brings the controls up and they hide again after a few seconds. The game title and review rating sit in the bottom corners while the controls are away. Left and right move along the bar, D-pad up and down change the volume, and clicking the right stick (R3) mutes or unmutes. B puts the controls away, and B again closes the screensaver."
+          description={
+            <ButtonLines
+              intro="The D-pad or A brings the controls up, and they hide again after a few seconds."
+              lines={[
+                ["D-pad left / right", "move along the bar"],
+                ["D-pad up / down", "volume"],
+                ["R3 (click right stick)", "mute or unmute"],
+                ["B", "put the controls away, press again to close"],
+              ]}
+            />
+          }
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Volume controls system volume"
+          description="D-pad up and down on the player change Steam's system volume instead of the trailer's own volume. The slider then shows the system level, and the Deck's volume buttons move it too."
+          checked={settings.systemVolume}
+          onChange={(v) => void update({ systemVolume: v })}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Mute navigation sounds"
+          description="Turns off Steam's menu sounds while the screensaver plays, so moving around the player controls is quiet. They come back as soon as it closes."
+          checked={settings.muteNavSounds}
+          onChange={(v) => void update({ muteNavSounds: v })}
         />
       </PanelSectionRow>
       <PanelSectionRow>
@@ -36,6 +76,14 @@ export function PlayerSettingsSection() {
           description="Store and wishlist buttons on the player for the game playing. The bookmark adds or removes it from your wishlist. For a game already in your library it becomes a library button that opens the game's library page."
           checked={settings.showStoreLink}
           onChange={(v) => void update({ showStoreLink: v })}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Show library and wishlist icon"
+          description="A small icon before the game title so you can tell at a glance whether you have it: three bars if it's in your library, a bookmark if it's on your wishlist. Other games show no icon."
+          checked={settings.showOwnershipIcon}
+          onChange={(v) => void update({ showOwnershipIcon: v })}
         />
       </PanelSectionRow>
       <PanelSectionRow>
@@ -68,21 +116,20 @@ export function PlayerSettingsSection() {
       <PanelSectionRow>
         <ToggleField
           label="Button shortcuts"
-          description="L1 plays the previous trailer and R1 the next, L2 and R2 jump back or forward 10 seconds, and X pauses or plays. X no longer exits, so use another button like B to close the screensaver."
+          description={
+            <ButtonLines
+              intro="Each press brings the controls up for a moment."
+              lines={[
+                ["L1 / R1", "previous / next trailer"],
+                ["L2 / R2", "back / forward 10 seconds"],
+                ["X", "pause or play (use B to close instead)"],
+              ]}
+            />
+          }
           checked={settings.buttonShortcuts}
           onChange={(v) => void update({ buttonShortcuts: v })}
         />
       </PanelSectionRow>
-      {settings.buttonShortcuts && (
-        <PanelSectionRow>
-          <ToggleField
-            label="Show controls on skip"
-            description="While the player controls are hidden, skipping with L1 or R1 also brings them up for a few seconds."
-            checked={settings.showControlsOnSkip}
-            onChange={(v) => void update({ showControlsOnSkip: v })}
-          />
-        </PanelSectionRow>
-      )}
     </PanelSection>
   );
 }
