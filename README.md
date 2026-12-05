@@ -10,6 +10,12 @@ handles its own display. The plugin just keeps playing trailers until you press 
 
 - Plays real game trailers from the Steam store when your Deck or PC sits idle, instead of a blank screen
 - Pick the source: Latest, Popular, Trending, Random, Tags (any of up to 10 Steam tags), or For you (your wishlist plus games you own and have barely played)
+- Player controls work like Steam's own video player: a thin bar along the bottom with previous, pause, next, the time code and a progress bar, which hides after a few seconds
+- The game title sits in the bottom left with Steam's review rating under it, and an icon tells you at a glance whether the game is already in your library (three bars) or on your wishlist (bookmark)
+- Open the game's store page or your library page right from the player, or add it to your wishlist. B brings you back to the same trailer where it left off
+- Optional button shortcuts you can remap: L1 and R1 skip, L2 and R2 jump 10 seconds, X pauses, Y puts the game on your wishlist or takes it off, and clicking the right stick mutes
+- The volume slider can drive the trailer's own volume or Steam's system volume, and Steam's menu sounds can be muted while it plays
+- Content controls that follow your Steam store preferences, plus a Family-friendly mode
 - Respects your Steam Deck lock screen. With a Security PIN set, waking out of Trailer TV locks the Deck and asks for the PIN before your library shows up
 - Audio off by default, with a toggle when you want sound
 - Works docked to a TV or handheld
@@ -23,11 +29,11 @@ handles its own display. The plugin just keeps playing trailers until you press 
 
 1. Install via the releases page ZIP (latest) for the first time. After this, you can use the built-in updater
 2. The screensaver activates after your configured idle time
-3. Press B (or X, Y or Escape) to close it. While the player controls are up, the first B only puts them away. X pauses instead when Button shortcuts is on. The D-pad, A or a touch brings up the player
+3. Press B twice to close it: the first press shows "Press B again to exit" in the top right for a few seconds (and puts the player controls away if they're up), and the second closes it. X, Y, Menu and Escape close it straight away, unless a hotkey uses that button. The D-pad, A or a touch brings up the player
    controls, which hide again after a few seconds. Like Steam's own video player they sit in a
    thin bar along the bottom: previous, pause, next, the time code, a progress bar you can tap, the
    speaker, and Store and wishlist at the right end. When the controls go away, the
-   game title takes their place in the bottom left corner and the review rating in the bottom right.
+   game title takes their place in the bottom left corner, with the review rating just under it.
    On the D-pad, left and right move along the bar and up and down change the volume.
    The store button opens the game's store page over the screensaver, and B from there goes back
    to the same trailer where it left off (with a Steam PIN set, it locks and closes instead). For a
@@ -41,14 +47,15 @@ handles its own display. The plugin just keeps playing trailers until you press 
 |---|---|
 | Enabled | Master on/off toggle |
 | Trailers | Source: Latest, Popular, Trending, Random, Tags, or For you. Tags opens a picker for up to 10 Steam tags; For you uses your public wishlist and owned games played under an hour |
-| Play audio | Muted by default (a screensaver probably should not blare). On the player, D-pad up or down changes the volume and shows a small slider without bringing up the controls. The speaker button or a click of the right stick (R3) mutes or unmutes, and R3 flashes a speaker icon in the corner |
+| Play audio | Muted by default (a screensaver probably should not blare). On the player, D-pad up or down changes the volume and shows a small slider without bringing up the controls. The icon at the top of the slider shows which volume it is: film for the trailer's own, a speaker for Steam's system volume. The speaker button or a click of the right stick (R3) mutes or unmutes, and R3 flashes a speaker icon in the corner |
 | Start after idle | 0 follows Steam's dim timeout. Otherwise 5 to 60 minutes |
-| Button shortcuts | Settings > Player. Off by default. L1 plays the previous trailer and R1 the next, L2 and R2 jump back or forward 10 seconds, and X pauses or plays instead of closing the screensaver. Each press brings the controls up for a moment so you can see the time code and progress. A pause keeps them up for 5 seconds |
+| Button shortcuts | Settings > Player. Off by default. L1 plays the previous trailer and R1 the next, L2 and R2 jump back or forward 10 seconds, X pauses or plays, and Y puts the game on your wishlist or takes it off (games you own just get a note). "Customize hotkeys" lists every action and lets you give it a different button (any of the shoulder buttons and triggers, X, Y, a stick click, the back grips, a trackpad click, View or Menu) or none. Pause and seek bring the controls up for a moment so you can see the time code and progress, and a pause keeps them up for 5 seconds. Skipping with L1 or R1 doesn't, since Steam's screenshot shortcut uses the same buttons |
 | Volume controls system volume | Settings > Player. Off by default. D-pad up and down on the player change Steam's system volume instead of the trailer's own, and the slider follows the Deck's volume buttons |
 | Mute navigation sounds | Settings > Player. Off by default. Steam's menu sounds go quiet while the screensaver plays and come back when it closes. Your Steam UI sounds setting isn't changed |
-| Show library and wishlist icon | Settings > Player. Off by default. A small icon before the game title: three bars if the game is in your library, a bookmark if it's on your wishlist. It hides with the title while the controls are up |
-| Show review rating | Settings > Player. Off by default. Steam's overall user review rating, like Very Positive (92%), in small blue text in the bottom right corner of the screen while the player controls are away |
-| Show up next | Settings > Player. Off by default. The next game's name in the same blue text, just above the player controls. "Info text size" picks Small, Medium (default) or Large for both |
+| Show library and wishlist icon | Settings > Player. On by default. A small icon before the game title: three bars if the game is in your library, a bookmark if it's on your wishlist. It hides with the title while the controls are up |
+| Show review rating | Settings > Player. On by default. Steam's overall user review rating, like Very Positive (92%), in small blue text just under the game title while the player controls are away |
+| Show platforms | Settings > Player. On by default. Windows, Mac and SteamOS + Linux icons for the systems the game runs on natively, to the left of the review rating |
+| Show up next | Settings > Player. Off by default. The next game's name in the same blue text, just above the player controls. "Info text size" picks Small, Medium (default) or Large for the game title, the rating and up next, and moves the title up when it needs the room |
 
 ## Content controls
 

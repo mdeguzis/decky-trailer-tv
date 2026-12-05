@@ -35,16 +35,56 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # "user" (changed by hand since).
     "contentSource": "default",
     "showStoreLink": False,  # store button on the player for the trailer playing
-    "showReviewRating": False,  # Steam's overall review rating under the title
+    "showReviewRating": True,  # Steam's overall review rating under the title
     "reviewRatingSize": "medium",  # small | medium | large; also sizes the up next text
     "showUpNext": False,  # "Up next" + playlist position above the player controls
     "buttonShortcuts": False,  # L1/L2 prev, R1/R2 next, X pause (X exits when off)
     "showControlsOnSkip": False,  # unused since 2026-12-05: every shortcut shows the controls briefly
     "systemVolume": False,  # the player's volume slider drives Steam's system volume
-    "showOwnershipIcon": False,  # library / wishlist icon before the game title
+    "showOwnershipIcon": True,  # library / wishlist icon before the game title
     "muteNavSounds": False,  # silence Steam's navigation sounds while the player is up
+    "showPlatforms": True,  # Windows / Mac / SteamOS + Linux icons left of the rating
+    "hotkeys": None,  # set to DEFAULT_HOTKEYS below; see clean_hotkeys
     "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
 }
+
+# Player hotkeys (mirrors src/lib/playerButtons.ts): action -> button.
+HOTKEY_ACTIONS = ("prev", "next", "rewind", "forward", "pause", "mute", "wishlist")
+HOTKEY_BUTTONS = (
+    "L1", "R1", "L2", "R2", "X", "Y", "L3", "R3",
+    "L4", "L5", "R4", "R5", "LPAD", "RPAD", "VIEW", "MENU", "none",
+)
+DEFAULT_HOTKEYS = {
+    "prev": "L1",
+    "next": "R1",
+    "rewind": "L2",
+    "forward": "R2",
+    "pause": "X",
+    "mute": "R3",
+    "wishlist": "Y",
+}
+
+
+def clean_hotkeys(value: Any) -> dict[str, str]:
+    """Known actions only, valid buttons only (else the default), each button used once."""
+    raw = value if isinstance(value, dict) else {}
+    out = dict(DEFAULT_HOTKEYS)
+    for action in HOTKEY_ACTIONS:
+        if raw.get(action) in HOTKEY_BUTTONS:
+            out[action] = raw[action]
+    used: set[str] = set()
+    for action in HOTKEY_ACTIONS:
+        button = out[action]
+        if button == "none":
+            continue
+        if button in used:
+            out[action] = "none"
+        else:
+            used.add(button)
+    return out
+
+
+DEFAULT_SETTINGS["hotkeys"] = dict(DEFAULT_HOTKEYS)
 
 CONTROLS_POSITIONS = ("bottom-right", "top-right", "top-left")
 CONTROLS_IDLE_MODES = ("hide", "fade", "show")
@@ -100,6 +140,8 @@ def clamp_volume(value: Any) -> int:
 def load_settings(path: Path) -> dict[str, Any]:
     """Return saved settings merged over defaults; defaults if file is absent/corrupt."""
     merged = dict(DEFAULT_SETTINGS)
+    # A fresh dict per call, so callers can't change the shared default.
+    merged["hotkeys"] = clean_hotkeys(None)
     try:
         saved = json.loads(Path(path).read_text())
     except (FileNotFoundError, json.JSONDecodeError):
@@ -131,6 +173,8 @@ def load_settings(path: Path) -> dict[str, Any]:
     merged["systemVolume"] = bool(merged["systemVolume"])
     merged["showOwnershipIcon"] = bool(merged["showOwnershipIcon"])
     merged["muteNavSounds"] = bool(merged["muteNavSounds"])
+    merged["showPlatforms"] = bool(merged["showPlatforms"])
+    merged["hotkeys"] = clean_hotkeys(merged["hotkeys"])
     merged["showReviewRating"] = bool(merged["showReviewRating"])
     merged["showUpNext"] = bool(merged["showUpNext"])
     if merged["reviewRatingSize"] not in TEXT_SIZES:
@@ -166,6 +210,8 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
     current["systemVolume"] = bool(current["systemVolume"])
     current["showOwnershipIcon"] = bool(current["showOwnershipIcon"])
     current["muteNavSounds"] = bool(current["muteNavSounds"])
+    current["showPlatforms"] = bool(current["showPlatforms"])
+    current["hotkeys"] = clean_hotkeys(current["hotkeys"])
     current["showReviewRating"] = bool(current["showReviewRating"])
     current["showUpNext"] = bool(current["showUpNext"])
     if current["reviewRatingSize"] not in TEXT_SIZES:

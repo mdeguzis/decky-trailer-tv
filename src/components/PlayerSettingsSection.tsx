@@ -2,12 +2,14 @@
 // QAM stays short; it keeps a one-line hint pointing here).
 
 import { useEffect, useState } from "react";
-import { DropdownItem, Field, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
+import { ButtonItem, DropdownItem, Field, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 import { getSettings, setSettings } from "../lib/backend";
 import type { Settings, TextSize } from "../lib/types";
 import {
   TEXT_SIZE_OPTIONS,
 } from "../lib/playerLayout";
+import { ACTION_LABELS, BUTTON_LABELS, SHORTCUT_ACTIONS, cleanHotkeys } from "../lib/playerButtons";
+import { showHotkeysModal } from "./HotkeysModal";
 
 // One button per line, so the control lists aren't a wall of text.
 function ButtonLines({ intro, lines }: { intro: string; lines: [string, string][] }) {
@@ -36,6 +38,7 @@ export function PlayerSettingsSection() {
   };
 
   if (!settings) return null;
+  const hotkeys = cleanHotkeys(settings.hotkeys);
   return (
     <PanelSection title="Player">
       <PanelSectionRow>
@@ -47,12 +50,35 @@ export function PlayerSettingsSection() {
               lines={[
                 ["D-pad left / right", "move along the bar"],
                 ["D-pad up / down", "volume"],
-                ["R3 (click right stick)", "mute or unmute"],
-                ["B", "put the controls away, press again to close"],
+                ["B", "put the controls away and show \"Press B again to exit\", press again to close"],
               ]}
             />
           }
         />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Button shortcuts"
+          description={
+            <ButtonLines
+              intro="Pause, seek and mute bring the controls up for a moment. Skipping doesn't, so screenshots stay clean. Mute works even with this off. X, Y and Menu close the screensaver unless a hotkey uses them."
+              lines={SHORTCUT_ACTIONS.filter((a) => hotkeys[a] !== "none").map(
+                (a) => [BUTTON_LABELS[hotkeys[a]], ACTION_LABELS[a].toLowerCase()] as [string, string],
+              )}
+            />
+          }
+          checked={settings.buttonShortcuts}
+          onChange={(v) => void update({ buttonShortcuts: v })}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem
+          layout="below"
+          description="Give any action a different button, including the back grips and trackpads, or none."
+          onClick={() => showHotkeysModal(hotkeys, (next) => void update({ hotkeys: next }))}
+        >
+          Customize hotkeys
+        </ButtonItem>
       </PanelSectionRow>
       <PanelSectionRow>
         <ToggleField
@@ -89,9 +115,17 @@ export function PlayerSettingsSection() {
       <PanelSectionRow>
         <ToggleField
           label="Show review rating"
-          description="Steam's overall user review rating, like Very Positive (92%), in the bottom right corner while the player controls are away."
+          description="Steam's overall user review rating, like Very Positive (92%), just under the game title while the player controls are away."
           checked={settings.showReviewRating}
           onChange={(v) => void update({ showReviewRating: v })}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Show platforms"
+          description="Windows, Mac and SteamOS + Linux icons, like the store shows, for the systems the game runs on natively. They sit to the left of the review rating."
+          checked={settings.showPlatforms}
+          onChange={(v) => void update({ showPlatforms: v })}
         />
       </PanelSectionRow>
       <PanelSectionRow>
@@ -102,32 +136,13 @@ export function PlayerSettingsSection() {
           onChange={(v) => void update({ showUpNext: v })}
         />
       </PanelSectionRow>
-      {(settings.showReviewRating || settings.showUpNext) && (
-        <PanelSectionRow>
-          <DropdownItem
-            label="Info text size"
-            description="Size of the blue review rating and up next text."
-            rgOptions={TEXT_SIZE_OPTIONS}
-            selectedOption={settings.reviewRatingSize ?? "medium"}
-            onChange={(o) => void update({ reviewRatingSize: o.data as TextSize })}
-          />
-        </PanelSectionRow>
-      )}
       <PanelSectionRow>
-        <ToggleField
-          label="Button shortcuts"
-          description={
-            <ButtonLines
-              intro="Each press brings the controls up for a moment."
-              lines={[
-                ["L1 / R1", "previous / next trailer"],
-                ["L2 / R2", "back / forward 10 seconds"],
-                ["X", "pause or play (use B to close instead)"],
-              ]}
-            />
-          }
-          checked={settings.buttonShortcuts}
-          onChange={(v) => void update({ buttonShortcuts: v })}
+        <DropdownItem
+          label="Info text size"
+          description="Size of the game title, its review rating and the up next text. Bigger text moves the title up to make room."
+          rgOptions={TEXT_SIZE_OPTIONS}
+          selectedOption={settings.reviewRatingSize ?? "medium"}
+          onChange={(o) => void update({ reviewRatingSize: o.data as TextSize })}
         />
       </PanelSectionRow>
     </PanelSection>

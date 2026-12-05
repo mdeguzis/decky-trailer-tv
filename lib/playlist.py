@@ -272,6 +272,8 @@ def getitems_url(appids: Iterable[int]) -> str:
             "include_tag_count": 20,
             # Steam's overall user review summary (Settings > Player > Show review rating)
             "include_reviews": True,
+            # windows / mac / steamos_linux flags (Settings > Player > Show platforms)
+            "include_platforms": True,
         },
     }
     return GETITEMS_URL.format(payload=quote(json.dumps(payload, separators=(",", ":"))))
@@ -317,7 +319,26 @@ def parse_getitems_clip(item: dict[str, Any], policy: ContentPolicy = DEFAULT_PO
     review = parse_review_summary(item)
     if review:
         clip["review"] = review
+    platforms = parse_platforms(item)
+    if platforms:
+        clip["platforms"] = platforms
     return clip
+
+
+# Store order, the way the store page lists them.
+PLATFORM_FIELDS = (("windows", "windows"), ("mac", "mac"), ("steamos_linux", "linux"))
+
+
+def parse_platforms(item: dict[str, Any]) -> list[str]:
+    """The OSes a GetItems item runs on natively: any of "windows", "mac", "linux".
+
+    Verified 2026-12-05: platforms is {windows, mac, steamos_linux, ...} with
+    a field missing (not false) when unsupported. Empty when Steam sent none.
+    """
+    platforms = item.get("platforms")
+    if not isinstance(platforms, dict):
+        return []
+    return [name for field, name in PLATFORM_FIELDS if platforms.get(field) is True]
 
 
 def parse_review_summary(item: dict[str, Any]) -> dict[str, Any] | None:

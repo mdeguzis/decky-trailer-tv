@@ -14,6 +14,8 @@ export interface TrailerClip {
   review?: { label: string; percent: number | null; count: number };
   /** Why it is in the playlist: "tag:<id>", "wishlist" or "backlog". */
   origin?: string;
+  /** Native OSes, store order; absent on older cached clips. */
+  platforms?: ("windows" | "mac" | "linux")[];
 }
 
 export type TextSize = "small" | "medium" | "large";
@@ -59,6 +61,10 @@ export interface Settings {
   showOwnershipIcon: boolean;
   /** Silence Steam's navigation sounds while the player is up. */
   muteNavSounds: boolean;
+  /** Windows / Mac / SteamOS + Linux icons to the left of the review rating. */
+  showPlatforms: boolean;
+  /** Player hotkeys, action to button (see playerButtons.ts). */
+  hotkeys: import("./playerButtons").Hotkeys;
   showReviewRating: boolean;
   reviewRatingSize: TextSize;
   showUpNext: boolean;

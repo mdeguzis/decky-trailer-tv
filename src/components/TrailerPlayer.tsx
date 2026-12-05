@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
-import { DialogButton, Focusable, Navigation, findSP, type GamepadEvent } from "@decky/ui";
-import { FaBackward, FaBan, FaBookmark, FaForward, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaStepBackward, FaStepForward, FaVolumeMute, FaVolumeUp } from "react-icons/fa";
+import { DialogButton, findSP, Focusable, GamepadButton, Navigation, type GamepadEvent } from "@decky/ui";
+import { FaBackward, FaBan, FaBookmark, FaFilm, FaForward, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaSteam, FaApple, FaStepBackward, FaStepForward, FaVolumeMute, FaVolumeUp } from "react-icons/fa";
 import { addToWishlist, isOnWishlist, removeFromWishlist } from "../lib/wishlist";
 import {
   ABOVE_BAR,
@@ -18,11 +18,22 @@ import {
   TITLE_MAX_CHARS,
   titleMaxWidth,
   truncateTitle,
+  titleBlockBottom,
+  titleFontSize,
+  glyphPx,
+  RATING_GAP,
 } from "../lib/playerLayout";
 import { openStorePage } from "../lib/steamStore";
 import { isInLibrary, openLibraryPage } from "../lib/library";
 import { beginStoreVisit, resumeIndex, takeStoreVisit, type StoreVisit } from "../lib/storeVisit";
-import { CONTROLLER_REVEAL_DELAY_MS, isQuietInput, shortcutAction } from "../lib/playerButtons";
+import {
+  CONTROLLER_REVEAL_DELAY_MS,
+  EXIT_CONFIRM_MS,
+  cleanHotkeys,
+  confirmsExit,
+  isQuietInput,
+  shortcutAction,
+} from "../lib/playerButtons";
 import { VOLUME_POPUP_MS, clampVolume, stepVolume } from "../lib/volume";
 import { getSystemVolume, setSystemVolume, watchSystemVolume } from "../lib/systemVolume";
 import { findNavSoundPlayer, muteNavSounds } from "../lib/navSounds";
@@ -69,7 +80,8 @@ const HOTKEY_FLASH_MS = 900;
 const INPUT_TRACE_LIMIT = 20;
 const HOTKEY_FLASH_CSS =
   "@keyframes ttv-flash { 0% { opacity: 0; transform: scale(0.85); } 15% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }";
-type HotkeyIcon = "prev" | "next" | "rewind" | "forward" | "pause" | "play" | "muted" | "unmuted";
+type HotkeyIcon =
+  | "prev" | "next" | "rewind" | "forward" | "pause" | "play" | "muted" | "unmuted" | "wishlist" | "unwishlist";
 
 const UINPUT_NUDGE_MS = 5000;
 
@@ -220,12 +232,131 @@ const INPUT_GRACE_MS = 700;
 
 type StorePage = "store" | "library";
 
-// Game title size: about the height of the bar's buttons, not a headline.
-const TITLE_FONT_PX = 20;
-// Bottom of the title and review rating, in the bottom corners where the bar goes.
-const BOTTOM_ROW_PX = 36;
+// Game title size and the title block's position: titleFontSize and
+// titleBlockBottom in playerLayout (they follow Info text size).
 // Top of the shortcut flash icon (pause, skip, seek, mute) in the top right corner.
 const FLASH_TOP_PX = 36;
+
+// Title icon: "In Library" is the store's capsule flag, dark bars on #4F95BD
+// (sampled from the store and .ds_owned_flag in store.css, 2026-12-05).
+// Wishlisted is a plain white bookmark like the platform icons (the store's
+// flag is a white star on #03628b; the bookmark matches the player's button).
+const OWNED_BADGES = {
+  library: { background: "#4F95BD", color: "#111111", label: "In your library" },
+  wishlist: { label: "On your wishlist" },
+} as const;
+// Platform icons left of the rating, in the order and names the store uses
+// (Steam shows its own logo for SteamOS + Linux).
+const PLATFORM_LABELS = { windows: "Windows", mac: "macOS", linux: "SteamOS + Linux" } as const;
+// A plain white glyph in the same box as Badge, with a shadow so it reads
+// over video: the platform icons and the wishlist bookmark.
+function Glyph({
+  fontPx,
+  gapPx = 0,
+  title,
+  children,
+}: {
+  fontPx: number;
+  gapPx?: number;
+  title: string;
+  children: React.ReactNode;
+}) {
+  const h = glyphPx(fontPx);
+  return (
+    <span
+      title={title}
+      style={{
+        // An inline-block with only the svg in it has its bottom on the
+        // baseline, so the glyph spans exactly baseline to cap height.
+        display: "inline-block",
+        height: h,
+        fontSize: h,
+        lineHeight: 0,
+        verticalAlign: "baseline",
+        marginRight: gapPx,
+        color: "#ffffff",
+        filter: "drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000)",
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
+// FaApple's drawing spans y 32..480 of its 512 box (87.5%, 6% gap below);
+// FaSteam spans 8..504 (97%). Scale it to match and drop it onto the baseline.
+const APPLE_GLYPH_SCALE = 1.1;
+const APPLE_GLYPH_DROP = "5.5%";
+
+// The store's flat four-pane Windows logo (react-icons' FaWindows is the
+// older slanted one).
+function WindowsIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor" aria-hidden="true">
+      <rect x="0" y="0" width="7.4" height="7.4" />
+      <rect x="8.6" y="0" width="7.4" height="7.4" />
+      <rect x="0" y="8.6" width="7.4" height="7.4" />
+      <rect x="8.6" y="8.6" width="7.4" height="7.4" />
+    </svg>
+  );
+}
+// Longest the title waits for the wishlist check before showing without it.
+const OWNERSHIP_WAIT_MS = 1500;
+// Space between the title badge (1em of the title font) and the title text.
+const OWNERSHIP_ICON_GAP = 10;
+
+// A square glyph badge like the store's capsule flags. Used for the library
+// / wishlist badge before the title and the platform badges before the
+// rating, so they all share one size, shape and shadow.
+function Badge({
+  fontPx,
+  gapPx = 0,
+  background,
+  color,
+  title,
+  children,
+}: {
+  fontPx: number;
+  gapPx?: number;
+  background: string;
+  color: string;
+  title: string;
+  children: React.ReactNode;
+}) {
+  const box = glyphPx(fontPx);
+  return (
+    <span
+      title={title}
+      style={{
+        // Same box as Glyph: cap height, bottom on the baseline. overflow:
+        // hidden makes an inline-block's baseline its bottom edge.
+        display: "inline-block",
+        overflow: "hidden",
+        width: box,
+        height: box,
+        verticalAlign: "baseline",
+        marginRight: gapPx,
+        borderRadius: 2,
+        background,
+        color,
+        boxShadow: "0 0 6px rgba(0,0,0,0.9)",
+        textShadow: "none",
+      }}
+    >
+      <span
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          height: "100%",
+          fontSize: Math.round(box * 0.7),
+        }}
+      >
+        {children}
+      </span>
+    </span>
+  );
+}
 
 // Three stacked bars, like the icon the Steam store shows next to "In
 // Library". Steam's own Library icon (IconsModule.Library, the main menu) is
@@ -325,6 +456,10 @@ export function TrailerPlayer() {
     }, CONTROLLER_REVEAL_DELAY_MS);
   };
   const [hotkeyFlash, setHotkeyFlash] = useState<{ icon: HotkeyIcon; key: number } | null>(null);
+  // "Press B again to exit": when the first B landed, and the prompt.
+  const exitArmedAtRef = useRef<number | null>(null);
+  const [exitPrompt, setExitPrompt] = useState(false);
+  const exitPromptTimerRef = useRef<number | undefined>(undefined);
   const hotkeyFlashTimerRef = useRef<number | undefined>(undefined);
   // Wishlist state of the playing game: null = unknown, and a short notice.
   const [wishlisted, setWishlisted] = useState<boolean | null>(null);
@@ -334,6 +469,9 @@ export function TrailerPlayer() {
   // The playing game is in the user's library: the bookmark becomes a
   // library button that opens its library page.
   const [inLibrary, setInLibrary] = useState(false);
+  // Which game's library / wishlist check has finished (or timed out), so the
+  // title and its icon can appear together instead of the icon popping in.
+  const [ownershipFor, setOwnershipFor] = useState<number | null>(null);
   // Debug: what the playlist was built from (Settings > Debug > Show playlist info).
   const [playlistInfo, setPlaylistInfo] = useState<PlaylistInfo | null>(null);
   const failuresRef = useRef(0);
@@ -918,23 +1056,6 @@ export function TrailerPlayer() {
   // skip (Bazzite 2026-12-02, input trace showed focus + controller and no
   // button). DOM focus() moves Steam's gamepad focus too (its nodes follow
   // OnDOMFocus; checked over CEF the same day).
-  // The review rating's width (top right), so the title stops before it.
-  const ratingRef = useRef<HTMLDivElement | null>(null);
-  const [ratingWidth, setRatingWidth] = useState(0);
-  const ratingShown = !!(settings?.showReviewRating && current?.review);
-  useEffect(() => {
-    const el = ratingRef.current;
-    if (!ratingShown || !el) {
-      setRatingWidth(0);
-      return;
-    }
-    const measure = () => setRatingWidth(Math.round(el.getBoundingClientRect().width));
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ratingShown, current?.appid, settings?.reviewRatingSize]);
   // The bottom bar row (initial focus goes to its first button).
   const barRowRef = useRef<HTMLDivElement | null>(null);
 
@@ -968,7 +1089,6 @@ export function TrailerPlayer() {
   // Title and rating sit where the bottom bar goes: hidden while the controls
   // are up, and while they're away they follow their "when idle" setting.
   const titleOpacity = barVisible ? 0 : 1;
-  const ratingOpacity = barVisible ? 0 : 1;
 
   // "Mute navigation sounds": quiet while the player is up, back on close.
   const muteNav = !!settings?.muteNavSounds;
@@ -991,12 +1111,26 @@ export function TrailerPlayer() {
 
   // Look up the playing game's wishlist state so the bookmark shows filled
   // (and the library / wishlist icon before the title, when that's on).
+  // Hotkey mapping (Settings > Player > Customize hotkeys), cleaned so a bad
+  // saved value can't break the buttons.
+  const hotkeys = cleanHotkeys(settings?.hotkeys);
   const showOwnershipIcon = !!settings?.showOwnershipIcon;
+  // The title (and the rating under it) wait for the icon's check, so all
+  // three appear together.
+  // Platform icons and the review rating share the row under the title.
+  const platformsShown = !!(settings?.showPlatforms && current?.platforms?.length);
+  const infoRowShown = !!((settings?.showReviewRating && current?.review) || platformsShown);
+  // Icons scale from the text beside them (see glyphPx / badgeBoxPx).
+  const titlePx = titleFontSize(settings?.reviewRatingSize);
+  const ratingPx = reviewFontSize(settings?.reviewRatingSize);
+  const ownershipIconShown = showOwnershipIcon && (inLibrary || wishlisted === true);
+  const titleShownOpacity = !showOwnershipIcon || ownershipFor === current?.appid ? titleOpacity : 0;
   const debugOverlay = !!settings?.debug;
   useEffect(() => {
     setWishlisted(null);
     setWishlistNote(null);
     setInLibrary(false);
+    setOwnershipFor(null);
     if ((!showStore && !showOwnershipIcon && !debugOverlay) || !current) return;
     let live = true;
     const appid = current.appid;
@@ -1005,13 +1139,23 @@ export function TrailerPlayer() {
     logEvent("DEBUG", "player: library check", { appid, inLibrary: owned, source: "collectionStore.allAppsCollection" });
     if (owned) {
       setInLibrary(true);
+      setOwnershipFor(appid);
       return;
     }
+    // A slow store lookup must not keep the title hidden for long.
+    const giveUp = window.setTimeout(() => {
+      if (!live) return;
+      setOwnershipFor(appid);
+      logEvent("DEBUG", "player: wishlist check slow, showing the title without waiting", { appid, waitedMs: OWNERSHIP_WAIT_MS });
+    }, OWNERSHIP_WAIT_MS);
     void isOnWishlist(appid).then((on) => {
-      if (live) setWishlisted(on);
+      if (!live) return;
+      setWishlisted(on);
+      setOwnershipFor(appid);
     });
     return () => {
       live = false;
+      window.clearTimeout(giveUp);
     };
   }, [showStore, showOwnershipIcon, debugOverlay, current?.appid]);
 
@@ -1039,6 +1183,18 @@ export function TrailerPlayer() {
     } else {
       flashNote(removing ? `Couldn't remove ${name} from your wishlist` : `Couldn't add ${name} to your wishlist`);
     }
+  };
+  // The wishlist hotkey toggles, like the bookmark button: adds the game, or
+  // takes it off if it's already there. Owned games just get a note.
+  const wishlistHotkey = () => {
+    if (!current) return;
+    const { appid, name } = current;
+    if (inLibrary || isInLibrary(appid)) {
+      logEvent("INFO", "player shortcut: wishlist skipped, game is owned", { appid, name });
+      flashNote(`${name} is already in your library`);
+      return;
+    }
+    void toggleWishlist();
   };
   const openStore = () => openPage("store");
   const openLibrary = () => openPage("library");
@@ -1128,6 +1284,7 @@ export function TrailerPlayer() {
       window.clearTimeout(volumePopupTimerRef.current);
       window.clearTimeout(volumeSaveTimerRef.current);
       window.clearTimeout(hotkeyFlashTimerRef.current);
+      window.clearTimeout(exitPromptTimerRef.current);
       stopSystemVolumeRef.current?.();
       stopSystemVolumeRef.current = null;
     },
@@ -1250,23 +1407,26 @@ export function TrailerPlayer() {
             position: "absolute",
             left: EDGE,
             // Bottom left corner, in the bottom bar's place: it swaps with the
-            // controls (2026-12-05). The review rating is bottom right.
-            bottom: BOTTOM_ROW_PX,
+            // controls (2026-12-05). The review rating hangs below it.
+            // The title line sits TITLE_LINE_BOTTOM up with the rating under it;
+            // a bigger Info text size pushes the block up (titleBlockBottom).
+            bottom: titleBlockBottom(infoRowShown ? reviewFontSize(settings?.reviewRatingSize) : null),
             color: "white",
             textShadow: TITLE_OUTLINE,
-            fontSize: TITLE_FONT_PX,
+            fontSize: titleFontSize(settings?.reviewRatingSize),
             fontWeight: 700,
-            maxWidth: titleMaxWidth(ratingWidth),
+            maxWidth: titleMaxWidth(0),
           }}
         >
           {/* Title, sized to sit with the 32px controls; stops before the
-              review rating in the bottom right corner. */}
+              screen edge (the review rating sits under it). */}
           <div style={{ display: "flex", alignItems: "baseline", gap: 12, minWidth: 0 }}>
             <div
               style={{
                 flex: "0 1 auto",
                 minWidth: 0,
-                opacity: titleOpacity,
+                // With the icon on, wait for its check so both appear at once.
+                opacity: titleShownOpacity,
                 transition: "opacity 200ms ease",
                 lineHeight: 1.2,
                 // Wrap long titles at a word break; at most two lines.
@@ -1283,25 +1443,88 @@ export function TrailerPlayer() {
                 margin: "-4px -6px",
               }}
             >
-              {showOwnershipIcon && (inLibrary || wishlisted === true) && (
-                // Library or wishlist at a glance, the title's size and
-                // outline. Inline so a wrapped title still starts beside it.
-                <span
-                  title={inLibrary ? "In your library" : "On your wishlist"}
-                  style={{
-                    display: "inline-flex",
-                    verticalAlign: "-0.12em",
-                    marginRight: 10,
-                    fontSize: TITLE_FONT_PX,
-                    filter: "drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000)",
-                  }}
-                >
-                  {inLibrary ? <LibraryIcon /> : <FaBookmark />}
-                </span>
+              {ownershipIconShown && (
+                // Library or wishlist at a glance, sized and lined up from the
+                // title's font (glyphPx / badgeBoxPx). Inline so a wrapped
+                // title still starts beside it.
+                inLibrary ? (
+                  <Badge
+                    fontPx={titlePx}
+                    gapPx={OWNERSHIP_ICON_GAP}
+                    title={OWNED_BADGES.library.label}
+                    background={OWNED_BADGES.library.background}
+                    color={OWNED_BADGES.library.color}
+                  >
+                    <LibraryIcon />
+                  </Badge>
+                ) : (
+                  // Plain white, like the platform icons (2026-12-05).
+                  <Glyph fontPx={titlePx} gapPx={OWNERSHIP_ICON_GAP} title={OWNED_BADGES.wishlist.label}>
+                    <FaBookmark />
+                  </Glyph>
+                )
               )}
               {truncateTitle(current.name, TITLE_MAX_CHARS)}
             </div>
           </div>
+          {infoRowShown && (
+            // Review rating just under the title, at the left edge (2026-12-05;
+            // was the bottom right corner), with the platform icons before it
+            // when that's on. In the flow, so it scales with Info text size
+            // and never overlaps the title.
+            <div
+              style={{
+                // Inline flow, so the platform glyphs sit on the text's baseline.
+                marginTop: RATING_GAP,
+                whiteSpace: "nowrap",
+                lineHeight: 1.2,
+                opacity: titleShownOpacity,
+                transition: "opacity 200ms ease",
+                fontSize: ratingPx,
+                fontWeight: 600,
+                // Steam store's review summary blue.
+                color: "#66c0f4",
+                textShadow: INFO_OUTLINE,
+                pointerEvents: "none",
+              }}
+            >
+              {platformsShown && (
+                <span
+                  title={`Runs on ${current.platforms!.map((p) => PLATFORM_LABELS[p]).join(", ")}`}
+                  // The first platform icon centred under the title icon above
+                  // it (they're cap height of different fonts, so different widths).
+                  style={{ paddingLeft: ownershipIconShown ? Math.round((glyphPx(titlePx) - glyphPx(ratingPx)) / 2) : 0 }}
+                >
+                  {current.platforms!.map((p, i) => (
+                    // Plain white glyphs like the store's platform icons, as
+                    // tall as the rating's capitals.
+                    <Glyph
+                      key={p}
+                      fontPx={ratingPx}
+                      gapPx={i === current.platforms!.length - 1 ? 10 : 6}
+                      title={PLATFORM_LABELS[p]}
+                    >
+                      {p === "windows" ? (
+                        <WindowsIcon />
+                      ) : p === "mac" ? (
+                        // Font Awesome's apple fills less of its box than the
+                        // other glyphs (see APPLE_GLYPH_SCALE).
+                        <FaApple
+                          style={{
+                            transform: `translateY(${APPLE_GLYPH_DROP}) scale(${APPLE_GLYPH_SCALE})`,
+                            transformOrigin: "50% 100%",
+                          }}
+                        />
+                      ) : (
+                        <FaSteam />
+                      )}
+                    </Glyph>
+                  ))}
+                </span>
+              )}
+              {settings?.showReviewRating && current.review && reviewText(current.review)}
+            </div>
+          )}
           {settings?.showPlaylistInfo &&
             playlistInfoLines(playlistInfo, current, index, clips.length).map((line, i) => (
               <div
@@ -1320,30 +1543,7 @@ export function TrailerPlayer() {
                 {line}
               </div>
             ))}
-        </div>
-      )}
-      {current && settings?.showReviewRating && current.review && (
-        // Review rating in the bottom right corner, in the bottom bar's place
-        // like the title (2026-12-05).
-        <div
-          ref={ratingRef}
-          style={{
-            position: "absolute",
-            bottom: BOTTOM_ROW_PX,
-            right: EDGE,
-            whiteSpace: "nowrap",
-            // Comes up with the controls; when idle it follows its own setting.
-            opacity: ratingOpacity,
-            transition: "opacity 200ms ease",
-            fontSize: reviewFontSize(settings.reviewRatingSize),
-            fontWeight: 600,
-            // Steam store's review summary blue.
-            color: "#66c0f4",
-            textShadow: INFO_OUTLINE,
-            pointerEvents: "none",
-          }}
-        >
-          {reviewText(current.review)}
+
         </div>
       )}
       {settings?.showPlaylistInfo && (
@@ -1391,6 +1591,45 @@ export function TrailerPlayer() {
           {wishlistNote}
         </div>
       )}
+      {exitPrompt && (
+        // "Press B again to exit", small, top right. A hotkey pressed in
+        // those few seconds flashes its icon over it.
+        <div
+          style={{
+            position: "absolute",
+            top: FLASH_TOP_PX,
+            right: EDGE,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "6px 12px",
+            borderRadius: 6,
+            background: "rgba(14, 20, 27, 0.8)",
+            color: "#dcdedf",
+            fontSize: 15,
+            pointerEvents: "none",
+          }}
+        >
+          Press
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 22,
+              height: 22,
+              borderRadius: "50%",
+              background: "#dcdedf",
+              color: "#0e141b",
+              fontWeight: 700,
+              fontSize: 13,
+            }}
+          >
+            B
+          </span>
+          again to exit
+        </div>
+      )}
       {hotkeyFlash && (
         <div
           key={hotkeyFlash.key}
@@ -1420,6 +1659,8 @@ export function TrailerPlayer() {
           {hotkeyFlash.icon === "pause" && <FaPause />}
           {hotkeyFlash.icon === "play" && <FaPlay />}
           {hotkeyFlash.icon === "unmuted" && <FaVolumeUp />}
+          {hotkeyFlash.icon === "wishlist" && <FaBookmark />}
+          {hotkeyFlash.icon === "unwishlist" && <FaRegBookmark />}
           {hotkeyFlash.icon === "muted" && (
             // A speaker under a "no" sign: a circle with a line through it.
             <span style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", width: 48, height: 48 }}>
@@ -1448,6 +1689,14 @@ export function TrailerPlayer() {
                 pointerEvents: "none",
               }}
             >
+              {/* Which volume this is, like Android's volume panel: a speaker
+                  for Steam's system volume, film for the trailer's own. */}
+              <div
+                title={volumeTarget.startsWith("system") ? "System volume" : "Trailer volume"}
+                style={{ fontSize: 14, color: "#dcdedf", display: "flex", marginBottom: 2 }}
+              >
+                {volumeTarget.startsWith("system") ? <FaVolumeUp /> : <FaFilm />}
+              </div>
               <div
                 style={{
                   position: "relative",
@@ -1479,8 +1728,28 @@ export function TrailerPlayer() {
           flow-children="column"
           onCancelButton={() => {
             traceInput("B");
-            // Like Steam's video player: with the controls up, B puts them
-            // away first and a second B closes the screensaver.
+            const now = Date.now();
+            // Second B within EXIT_CONFIRM_MS of the first: close.
+            if (confirmsExit(exitArmedAtRef.current, now)) {
+              window.clearTimeout(exitPromptTimerRef.current);
+              exitArmedAtRef.current = null;
+              setExitPrompt(false);
+              exitRef.current("B");
+              return;
+            }
+            // First B: show "Press B again to exit" in the top right, so one
+            // stray press doesn't end the screensaver. Steam's controller
+            // signal for this press must not bring the bar up either.
+            quietInputAtRef.current = now;
+            exitArmedAtRef.current = now;
+            setExitPrompt(true);
+            window.clearTimeout(exitPromptTimerRef.current);
+            exitPromptTimerRef.current = window.setTimeout(() => {
+              exitArmedAtRef.current = null;
+              setExitPrompt(false);
+            }, EXIT_CONFIRM_MS);
+            logEvent("DEBUG", "exit prompt shown", { source: "B", windowMs: EXIT_CONFIRM_MS, barVisible: barVisibleRef.current });
+            // Like Steam's video player, the first B also puts the controls away.
             if (barVisibleRef.current) {
               // Steam's controller signal for this same press would bring the
               // bar straight back (so it took two quick B presses); mark it quiet.
@@ -1490,18 +1759,17 @@ export function TrailerPlayer() {
               barVisibleRef.current = false;
               setBarVisible(false);
               logEvent("DEBUG", "player controls dismissed", { source: "B" });
-              return;
             }
-            exitRef.current("B");
           }}
           onCancelActionDescription="Exit"
           onSecondaryButton={() => {
-            if (!settings?.buttonShortcuts) exitRef.current("X");
+            // X closes the screensaver unless a hotkey uses it.
+            if (!shortcutAction(GamepadButton.SECONDARY, !!settings?.buttonShortcuts, hotkeys)) exitRef.current("X");
           }}
           ref={barRef}
           onButtonDown={(evt: GamepadEvent) => {
             traceInput("button", { button: evt.detail.button });
-            const action = shortcutAction(evt.detail.button, !!settings?.buttonShortcuts);
+            const action = shortcutAction(evt.detail.button, !!settings?.buttonShortcuts, hotkeys);
             if (!action) return;
             // Steam's controller activity signal that comes with a hotkey must
             // not trigger its own reveal; the shortcut reveals below.
@@ -1512,22 +1780,34 @@ export function TrailerPlayer() {
                 ? videoRef.current?.paused ? "play" : "pause"
                 : action === "mute"
                   ? mutedRef.current ? "unmuted" : "muted"
-                  : action;
+                  : action === "wishlist" && wishlisted === true
+                    ? "unwishlist"
+                    : action;
             setHotkeyFlash({ icon, key: Date.now() });
             window.clearTimeout(hotkeyFlashTimerRef.current);
             hotkeyFlashTimerRef.current = window.setTimeout(() => setHotkeyFlash(null), HOTKEY_FLASH_MS);
             const pausing = action === "pause" && !videoRef.current?.paused;
             if (action === "pause") togglePause();
-            else if (action === "mute") toggleMute("R3");
+            else if (action === "mute") toggleMute(`hotkey ${hotkeys.mute}`);
+            else if (action === "wishlist") wishlistHotkey();
             else if (action === "rewind" || action === "forward") seek(action);
             else step(action);
-            // Every shortcut brings the bar up for a moment so the time code
-            // and progress show what happened (2026-12-05; replaced the "Show
-            // controls on skip" setting). Pausing keeps it up a little longer.
-            revealRef.current(`shortcut ${action}`, pausing ? PAUSE_REVEAL_MS : CONTROLS_HIDE_MS);
+            // Pause, seek and mute bring the bar up for a moment so the time
+            // code and progress show what happened; pausing keeps it up a
+            // little longer. Prev / next (L1 / R1) don't: Steam's screenshot
+            // chord shares those buttons, so a screenshot would capture the bar.
+            if (action !== "prev" && action !== "next" && action !== "wishlist") {
+              revealRef.current(`shortcut ${action}`, pausing ? PAUSE_REVEAL_MS : CONTROLS_HIDE_MS);
+            }
           }}
-          onOptionsButton={() => exitRef.current("Y")}
-          onMenuButton={() => exitRef.current("menu")}
+          onOptionsButton={() => {
+            // Y closes the screensaver unless a hotkey uses it (wishlist by default).
+            if (!shortcutAction(GamepadButton.OPTIONS, !!settings?.buttonShortcuts, hotkeys)) exitRef.current("Y");
+          }}
+          onMenuButton={() => {
+            // Menu closes the screensaver unless a hotkey uses it.
+            if (!shortcutAction(GamepadButton.START, !!settings?.buttonShortcuts, hotkeys)) exitRef.current("menu");
+          }}
           onGamepadDirection={(evt: GamepadEvent) => {
             // Reached here only when a row let the press through (see
             // rowDirection): left/right along a row, or up/down between rows.
