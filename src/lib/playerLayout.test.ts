@@ -70,7 +70,16 @@ describe("idleOpacity", () => {
   });
 });
 
-import { reviewFontSize, TEXT_SIZE_OPTIONS } from "./playerLayout";
+import {
+  RATING_GAP,
+  TITLE_BLOCK_MIN_BOTTOM,
+  TITLE_LINE_BOTTOM,
+  glyphPx,
+  reviewFontSize,
+  titleBlockBottom,
+  titleFontSize,
+  TEXT_SIZE_OPTIONS,
+} from "./playerLayout";
 
 describe("reviewFontSize", () => {
   it("is small < medium < large, with medium as the fallback", () => {
@@ -81,5 +90,49 @@ describe("reviewFontSize", () => {
   });
   it("offers all three sizes", () => {
     expect(TEXT_SIZE_OPTIONS.map((o) => o.data)).toEqual(["small", "medium", "large"]);
+  });
+});
+
+describe("titleFontSize", () => {
+  it("scales with the info text size, medium for anything unknown", () => {
+    expect(titleFontSize("small")).toBeLessThan(titleFontSize("medium"));
+    expect(titleFontSize("large")).toBeGreaterThan(titleFontSize("medium"));
+    expect(titleFontSize("huge")).toBe(titleFontSize("medium"));
+  });
+});
+
+describe("titleBlockBottom", () => {
+  it("keeps the title line in place when there is no rating", () => {
+    expect(titleBlockBottom(null)).toBe(TITLE_LINE_BOTTOM);
+  });
+
+  it("drops the block so the title line stays put while the rating fits under it", () => {
+    for (const size of ["small", "medium", "large"]) {
+      const px = reviewFontSize(size);
+      const bottom = titleBlockBottom(px);
+      expect(bottom).toBeGreaterThanOrEqual(TITLE_BLOCK_MIN_BOTTOM);
+      expect(bottom + Math.round(px * 1.2) + RATING_GAP).toBe(TITLE_LINE_BOTTOM);
+    }
+  });
+
+  it("pushes the block up instead of off screen for a big rating", () => {
+    expect(titleBlockBottom(40)).toBe(TITLE_BLOCK_MIN_BOTTOM);
+  });
+});
+
+describe("rating vs title size", () => {
+  it("keeps the rating a little smaller than the title at every size", () => {
+    for (const size of ["small", "medium", "large"]) {
+      expect(titleFontSize(size) - reviewFontSize(size)).toBe(6);
+    }
+  });
+});
+
+describe("icon sizes beside text", () => {
+  it("scales glyphs with the text and keeps them cap height", () => {
+    expect(glyphPx(20)).toBe(14);
+    expect(glyphPx(22)).toBe(16);
+    expect(glyphPx(24)).toBeGreaterThan(glyphPx(20));
+    expect(glyphPx(16)).toBeLessThan(glyphPx(20));
   });
 });

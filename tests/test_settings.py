@@ -126,11 +126,11 @@ def test_system_volume_off_by_default_and_saved(tmp_path):
     assert load_settings(path)["systemVolume"] is True
 
 
-def test_ownership_icon_off_by_default_and_saved(tmp_path):
+def test_ownership_icon_on_by_default_and_can_be_turned_off(tmp_path):
     path = tmp_path / "settings.json"
-    assert load_settings(path)["showOwnershipIcon"] is False
-    assert save_settings(path, {"showOwnershipIcon": "yes"})["showOwnershipIcon"] is True
     assert load_settings(path)["showOwnershipIcon"] is True
+    assert save_settings(path, {"showOwnershipIcon": 0})["showOwnershipIcon"] is False
+    assert load_settings(path)["showOwnershipIcon"] is False
 
 
 def test_mute_nav_sounds_off_by_default_and_saved(tmp_path):
@@ -140,6 +140,30 @@ def test_mute_nav_sounds_off_by_default_and_saved(tmp_path):
     assert load_settings(path)["muteNavSounds"] is True
 
 
+def test_show_platforms_on_by_default_and_can_be_turned_off(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["showPlatforms"] is True
+    assert save_settings(path, {"showPlatforms": 0})["showPlatforms"] is False
+    assert load_settings(path)["showPlatforms"] is False
+
+
+def test_hotkeys_default_and_saved(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["hotkeys"]["wishlist"] == "Y"
+    saved = save_settings(path, {"hotkeys": {"pause": "L3", "wishlist": "none"}})["hotkeys"]
+    assert saved["pause"] == "L3" and saved["wishlist"] == "none" and saved["prev"] == "L1"
+    assert load_settings(path)["hotkeys"]["pause"] == "L3"
+
+
+def test_hotkeys_reject_junk_and_duplicates(tmp_path):
+    path = tmp_path / "settings.json"
+    hk = save_settings(path, {"hotkeys": {"pause": "B", "prev": "X", "bogus": "L1"}})["hotkeys"]
+    assert hk["prev"] == "X"
+    assert hk["pause"] == "none"  # X went to prev first; junk "B" fell back to X
+    assert "bogus" not in hk
+    assert save_settings(path, {"hotkeys": "nope"})["hotkeys"]["prev"] == "L1"
+
+
 def test_button_shortcuts_off_by_default_and_saved(tmp_path):
     path = tmp_path / "settings.json"
     assert load_settings(path)["buttonShortcuts"] is False
@@ -147,10 +171,11 @@ def test_button_shortcuts_off_by_default_and_saved(tmp_path):
     assert load_settings(path)["buttonShortcuts"] is True
 
 
-def test_show_review_rating_off_by_default_and_saved(tmp_path):
+def test_show_review_rating_on_by_default_and_can_be_turned_off(tmp_path):
     path = tmp_path / "settings.json"
+    assert load_settings(path)["showReviewRating"] is True
+    assert save_settings(path, {"showReviewRating": False})["showReviewRating"] is False
     assert load_settings(path)["showReviewRating"] is False
-    assert save_settings(path, {"showReviewRating": True})["showReviewRating"] is True
 
 
 def test_review_rating_size_defaults_to_medium_and_rejects_junk(tmp_path):

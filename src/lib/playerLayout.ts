@@ -90,7 +90,49 @@ export const TEXT_SIZE_OPTIONS: { data: TextSize; label: string }[] = [
   { data: "large", label: "Large" },
 ];
 
-/** Review rating font size in px; anything unknown is medium. */
+/** Review rating (and up next) font size in px: always a little under the title's. */
 export function reviewFontSize(size: unknown): number {
-  return size === "small" ? 11 : size === "large" ? 16 : 13;
+  return titleFontSize(size) - RATING_SIZE_STEP;
 }
+/** How much smaller the rating is than the title (rating 14 / 16 / 20px). */
+export const RATING_SIZE_STEP = 6;
+
+/** Game title font size in px; Info text size scales it with the rating. A
+ * step above the rating so the title row stands out (2026-12-05). */
+export function titleFontSize(size: unknown): number {
+  return size === "small" ? 20 : size === "large" ? 26 : 22;
+}
+
+/** Height of the title line's bottom above the screen edge. */
+export const TITLE_LINE_BOTTOM = 36;
+/** The title block never sits closer than this to the bottom edge. */
+export const TITLE_BLOCK_MIN_BOTTOM = 8;
+/** Space between the title and the review rating under it. */
+export const RATING_GAP = 4;
+
+/**
+ * Bottom offset for the title block (title, then the rating under it). The
+ * title line stays at TITLE_LINE_BOTTOM while the rating fits in the space
+ * below it; a rating too big for that pushes the whole block up instead of
+ * running off the screen.
+ */
+export function titleBlockBottom(ratingFontPx: number | null): number {
+  if (!ratingFontPx || !Number.isFinite(ratingFontPx) || ratingFontPx <= 0) return TITLE_LINE_BOTTOM;
+  const ratingBlock = Math.round(ratingFontPx * 1.2) + RATING_GAP;
+  return Math.max(TITLE_BLOCK_MIN_BOTTOM, TITLE_LINE_BOTTOM - ratingBlock);
+}
+
+// Icons beside text (the wishlist bookmark and library badge before the
+// title, the platform icons before the rating) all scale from the font of the
+// text they sit next to, so they line up at every Info text size.
+/** Capital height as a share of the font size (Steam's Motiva Sans, measured on a 4K capture). */
+export const CAP_HEIGHT = 0.72;
+
+/** A plain glyph as tall as the text's capitals; it sits on the baseline. */
+export function glyphPx(fontPx: number): number {
+  return Math.round(fontPx * CAP_HEIGHT);
+}
+
+// A badge (the library flag, a glyph on a coloured square) uses the same box
+// as a glyph: cap height, bottom on the baseline. A bigger, centred badge
+// looked oversized and hung below the title on the Deck (2026-12-05).

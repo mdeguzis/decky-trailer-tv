@@ -8,6 +8,7 @@ from lib.playlist import (
     fetch_clips_batch,
     getitems_url,
     parse_getitems_clip,
+    parse_platforms,
     parse_review_summary,
 )
 
@@ -140,6 +141,31 @@ def test_parse_review_summary_none_without_reviews():
 
 def test_parse_review_summary_keeps_the_label_without_a_percent():
     assert parse_review_summary({"reviews": _reviews(percent=None)})["percent"] is None
+
+
+def test_parse_platforms_lists_native_oses_in_store_order():
+    item = {"platforms": {"windows": True, "mac": True, "steamos_linux": True, "vr_support": {}}}
+    assert parse_platforms(item) == ["windows", "mac", "linux"]
+    # Steam leaves an unsupported OS out rather than sending false (Hades).
+    assert parse_platforms({"platforms": {"windows": True, "mac": True, "steam_deck_compat_category": 3}}) == [
+        "windows", "mac"]
+
+
+def test_parse_platforms_empty_without_data():
+    assert parse_platforms({}) == []
+    assert parse_platforms({"platforms": "x"}) == []
+    assert parse_platforms({"platforms": {"windows": 1}}) == []
+
+
+def test_getitems_url_asks_for_platforms():
+    assert '"include_platforms":true' in unquote(getitems_url([1]))
+
+
+def test_parse_getitems_clip_carries_platforms_only_when_present():
+    item = _item()
+    assert "platforms" not in parse_getitems_clip(item)
+    item["platforms"] = {"windows": True, "steamos_linux": True}
+    assert parse_getitems_clip(item)["platforms"] == ["windows", "linux"]
 
 
 def test_parse_getitems_clip_carries_the_review_only_when_present():
