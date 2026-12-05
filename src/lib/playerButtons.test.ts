@@ -7,11 +7,11 @@ vi.mock("@decky/ui", () => ({
 import { QUIET_INPUT_MS, isQuietInput, shortcutAction } from "./playerButtons";
 
 describe("shortcutAction", () => {
-  it("maps the shoulder buttons and X when enabled", () => {
+  it("maps L1/R1 to prev/next, L2/R2 to rewind/forward and X to pause when enabled", () => {
     expect(shortcutAction(5, true)).toBe("prev");
-    expect(shortcutAction(7, true)).toBe("prev");
     expect(shortcutAction(6, true)).toBe("next");
-    expect(shortcutAction(8, true)).toBe("next");
+    expect(shortcutAction(7, true)).toBe("rewind");
+    expect(shortcutAction(8, true)).toBe("forward");
     expect(shortcutAction(3, true)).toBe("pause");
   });
   it("leaves other buttons alone", () => {

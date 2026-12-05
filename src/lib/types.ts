@@ -52,6 +52,7 @@ export interface Settings {
   /** Green store button on the player that opens the playing game's store page. */
   showStoreLink: boolean;
   buttonShortcuts: boolean;
+  showControlsOnSkip: boolean;
   showReviewRating: boolean;
   reviewRatingSize: TextSize;
   showUpNext: boolean;

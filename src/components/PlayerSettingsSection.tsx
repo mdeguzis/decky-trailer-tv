@@ -2,15 +2,11 @@
 // QAM stays short; it keeps a one-line hint pointing here).
 
 import { useEffect, useState } from "react";
-import { DropdownItem, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
+import { DropdownItem, Field, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 import { getSettings, setSettings } from "../lib/backend";
 import type { Settings, TextSize } from "../lib/types";
 import {
-  CONTROLS_IDLE_OPTIONS,
-  CONTROLS_POSITION_OPTIONS,
   TEXT_SIZE_OPTIONS,
-  type ControlsIdle,
-  type ControlsPosition,
 } from "../lib/playerLayout";
 
 export function PlayerSettingsSection() {
@@ -29,21 +25,9 @@ export function PlayerSettingsSection() {
   return (
     <PanelSection title="Player">
       <PanelSectionRow>
-        <DropdownItem
-          label="Player controls when idle"
-          description="The D-pad or A brings the player's buttons up; after a few seconds they hide, fade, or stay. B puts them away, and B again closes the screensaver. D-pad up and down change the volume, and clicking the right stick (R3) mutes or unmutes."
-          rgOptions={CONTROLS_IDLE_OPTIONS}
-          selectedOption={settings.controlsIdle ?? "hide"}
-          onChange={(o) => void update({ controlsIdle: o.data as ControlsIdle })}
-        />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <DropdownItem
-          label="Game title when idle"
-          description="Comes back with the controls when you press the D-pad or A."
-          rgOptions={CONTROLS_IDLE_OPTIONS}
-          selectedOption={settings.titleIdle ?? "show"}
-          onChange={(o) => void update({ titleIdle: o.data as ControlsIdle })}
+        <Field
+          label="Player controls"
+          description="The D-pad or A brings the controls up and they hide again after a few seconds. The game title and review rating sit in the bottom corners while the controls are away. Left and right move along the bar, D-pad up and down change the volume, and clicking the right stick (R3) mutes or unmutes. B puts the controls away, and B again closes the screensaver."
         />
       </PanelSectionRow>
       <PanelSectionRow>
@@ -57,22 +41,11 @@ export function PlayerSettingsSection() {
       <PanelSectionRow>
         <ToggleField
           label="Show review rating"
-          description="Steam's overall user review rating, like Very Positive (92%), above the game title."
+          description="Steam's overall user review rating, like Very Positive (92%), in the bottom right corner while the player controls are away."
           checked={settings.showReviewRating}
           onChange={(v) => void update({ showReviewRating: v })}
         />
       </PanelSectionRow>
-      {settings.showReviewRating && (
-        <PanelSectionRow>
-          <DropdownItem
-            label="Review rating when idle"
-            description="Comes back with the controls when you press the D-pad or A."
-            rgOptions={CONTROLS_IDLE_OPTIONS}
-            selectedOption={settings.ratingIdle ?? "hide"}
-            onChange={(o) => void update({ ratingIdle: o.data as ControlsIdle })}
-          />
-        </PanelSectionRow>
-      )}
       <PanelSectionRow>
         <ToggleField
           label="Show up next"
@@ -95,19 +68,21 @@ export function PlayerSettingsSection() {
       <PanelSectionRow>
         <ToggleField
           label="Button shortcuts"
-          description="L1 or L2 plays the previous trailer, R1 or R2 the next, and X pauses or plays. X no longer exits, so use another button like B to close the screensaver."
+          description="L1 plays the previous trailer and R1 the next, L2 and R2 jump back or forward 10 seconds, and X pauses or plays. X no longer exits, so use another button like B to close the screensaver."
           checked={settings.buttonShortcuts}
           onChange={(v) => void update({ buttonShortcuts: v })}
         />
       </PanelSectionRow>
-      <PanelSectionRow>
-        <DropdownItem
-          label="Controls position"
-          rgOptions={CONTROLS_POSITION_OPTIONS}
-          selectedOption={settings.controlsPosition ?? "bottom-right"}
-          onChange={(o) => void update({ controlsPosition: o.data as ControlsPosition })}
-        />
-      </PanelSectionRow>
+      {settings.buttonShortcuts && (
+        <PanelSectionRow>
+          <ToggleField
+            label="Show controls on skip"
+            description="While the player controls are hidden, skipping with L1 or R1 also brings them up for a few seconds."
+            checked={settings.showControlsOnSkip}
+            onChange={(v) => void update({ showControlsOnSkip: v })}
+          />
+        </PanelSectionRow>
+      )}
     </PanelSection>
   );
 }
