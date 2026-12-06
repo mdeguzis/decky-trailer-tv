@@ -36,7 +36,7 @@ export function openLibraryPage(appid: number): void {
 }
 
 /**
- * Content controls > Skip games you own: the clips left once owned games are
+ * Content controls > Skip games I already own: the clips left once owned games are
  * dropped, and how many went. A game whose ownership can't be read (null)
  * stays, so a library that hasn't loaded doesn't empty the playlist.
  */
@@ -55,7 +55,7 @@ export function withoutOwned<T extends { appid: number }>(
  * (isInLibrary); DLC isn't in it, so DLC comes from the store's owned-apps
  * list, and is unknown (null, so it stays) when that couldn't be read. Owning
  * a game never counts as owning its DLC: an expansion for a game you own
- * still plays with "Skip games you own" on (2026-12-06).
+ * still plays with "Skip games I already own" on (2026-12-06).
  */
 export function ownershipFor(
   clips: { appid: number; dlc?: boolean }[],

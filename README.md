@@ -76,7 +76,7 @@ preferences" and "Reset to defaults" put them back. It
 also skips games the community tagged Sexual Content, Nudity or Hentai, and keeps those
 tags out of the tag picker. Family-friendly hides everything, skips games rated ESRB M or
 AO and PEGI 16 or 18, and only plays trailers Steam marks as suitable for all ages.
-"Skip games you own" (off by default) leaves out trailers for games already in your
+"Skip games I already own" (off by default) leaves out trailers for games already in your
 library; with the For you source that leaves your wishlist. DLC is checked on its own,
 so an expansion you don't have yet still plays for a game you own. "Only DLC for games I
 own" (on by default) skips DLC for games you don't have, from any source, and "DLC for games

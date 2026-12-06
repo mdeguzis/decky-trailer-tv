@@ -441,7 +441,7 @@ export function TrailerPlayer() {
   // (null while off or unavailable, which falls back to the video's volume).
   const systemVolumeDeviceRef = useRef<number | null>(null);
   const stopSystemVolumeRef = useRef<(() => void) | null>(null);
-  // Content controls > Skip games you own, read once the settings load.
+  // Content controls > Skip games I already own, read once the settings load.
   const skipOwnedRef = useRef(false);
   // Apps the account owns per the store, DLC included (Steam's library list
   // has no DLC). Null until loaded or when the store can't be read.
@@ -834,7 +834,7 @@ export function TrailerPlayer() {
         setVolume(volumeRef.current);
         if (s.systemVolume) void attachSystemVolume();
         pl.forEach((c) => knownAppidsRef.current.add(c.appid));
-        // Content controls > Skip games you own. Owned clips stay "known" so
+        // Content controls > Skip games I already own. Owned clips stay "known" so
         // later polls don't add them back.
         skipOwnedRef.current = !!s.skipOwnedGames;
         skippedRef.current = skipSets(s.skippedGames ?? []);

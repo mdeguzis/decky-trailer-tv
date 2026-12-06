@@ -123,8 +123,8 @@ export function ContentControlsSection() {
       </PanelSectionRow>
       <PanelSectionRow>
         <ToggleField
-          label="Skip games you own"
-          description="No trailers for games already in your library. With the For you source, that leaves your wishlist."
+          label="Skip games I already own"
+          description="No trailers for games already in your library. DLC isn't affected: an expansion you don't have yet still plays. With the For you source, this leaves your wishlist."
           checked={!!settings.skipOwnedGames}
           onChange={(v) => void update({ skipOwnedGames: v })}
         />
