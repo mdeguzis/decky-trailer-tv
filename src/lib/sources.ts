@@ -11,10 +11,11 @@ export const SOURCE_OPTIONS: { data: TrailerSource; label: string }[] = [
   { data: "tags", label: "Tags" },
   { data: "foryou", label: "For you" },
   { data: "wishlist", label: "Wishlist" },
+  { data: "dlc", label: "DLC" },
 ];
 
 /** Sources built from client data (library backlog, wishlist) the frontend sends. */
-export const CLIENT_SOURCES: TrailerSource[] = ["foryou", "wishlist"];
+export const CLIENT_SOURCES: TrailerSource[] = ["foryou", "wishlist", "dlc"];
 
 export const MAX_TAGS = 10;
 
@@ -62,4 +63,31 @@ export function readBacklog(): { appids: number[]; libraryCount: number; source:
     source = "collectionStore.allAppsCollection.apps";
   }
   return { appids: backlogFromApps(apps), libraryCount: apps.length, source };
+}
+
+/** Every owned game (no tools, demos or non-Steam shortcuts), for the DLC source. Pure, for tests. */
+export function ownedGamesFromApps(apps: Iterable<LibraryApp>): number[] {
+  const out: number[] = [];
+  const seen = new Set<number>();
+  for (const app of apps) {
+    const id = app?.appid;
+    if (typeof id !== "number" || id <= 0 || id >= SHORTCUT_APPID_MIN) continue;
+    if (app.app_type !== APP_TYPE_GAME || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+/** Owned games from collectionStore; [] outside Game Mode. */
+export function readOwnedGames(): { appids: number[]; source: string } {
+  const collection = (globalThis as any).collectionStore?.allAppsCollection;
+  if (collection && Array.isArray(collection.allApps)) {
+    return { appids: ownedGamesFromApps(collection.allApps), source: "collectionStore.allAppsCollection.allApps" };
+  }
+  if (collection?.apps && Symbol.iterator in Object(collection.apps)) {
+    const apps = Array.from(collection.apps.values ? collection.apps.values() : collection.apps) as LibraryApp[];
+    return { appids: ownedGamesFromApps(apps), source: "collectionStore.allAppsCollection.apps" };
+  }
+  return { appids: [], source: "none" };
 }

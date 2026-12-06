@@ -16,7 +16,7 @@ through the player, the controls and every setting, with screenshots.
 ## Features
 
 - Plays real game trailers from the Steam store when your Deck or PC sits idle, instead of a blank screen
-- Pick the source: Latest, Popular, Trending, Random, Tags (any of up to 10 Steam tags), or For you (your wishlist plus games you own and have barely played)
+- Pick the source: Latest, Popular, Trending, Random, Tags (any of up to 10 Steam tags), For you (your wishlist plus games you own and have barely played), Wishlist, or DLC (expansions you don't have yet for games you own)
 - Player controls work like Steam's own video player: a thin bar along the bottom with previous, pause, next, the time code and a progress bar, which hides after a few seconds
 - The game title sits in the bottom left with Steam's review rating under it, and an icon tells you at a glance whether the game is already in your library (three bars) or on your wishlist (bookmark)
 - Open the game's store page or your library page right from the player, or add it to your wishlist. B brings you back to the same trailer where it left off
@@ -53,7 +53,7 @@ through the player, the controls and every setting, with screenshots.
 | Setting | Description |
 |---|---|
 | Enabled | Master on/off toggle |
-| Trailers | Source: Latest, Popular, Trending, Random, Tags, or For you. Tags opens a picker for up to 10 Steam tags; For you uses your public wishlist and owned games played under an hour |
+| Trailers | Settings > Content, or the QAM. Source: Latest, Popular, Trending, Random, Tags, For you, Wishlist or DLC. Tags opens a picker for up to 10 Steam tags; For you uses your wishlist and owned games played under an hour; DLC plays DLC you don't own yet for games you do (the store's DLC lists are looked up a few dozen games at a time and remembered for a week, so a big library fills in over a few builds) |
 | Play audio | Muted by default (a screensaver probably should not blare). On the player, D-pad up or down changes the volume and shows a small slider without bringing up the controls. The icon at the top of the slider shows which volume it is: film for the trailer's own, a speaker for Steam's system volume. The Deck's volume buttons bring up the same slider with the system level, since Steam's own volume display is hidden under the player. The speaker button or a click of the right stick (R3) mutes or unmutes, and R3 flashes a speaker icon in the corner |
 | Start after idle | 0 follows Steam's dim timeout. Otherwise 5 to 60 minutes |
 | Button shortcuts | Settings > Controls. Off by default. L1 plays the previous trailer and R1 the next, L2 and R2 jump back or forward 10 seconds, X pauses or plays, and Y puts the game on your wishlist or takes it off (games you own just get a note). "Customize hotkeys" lists every action: select one and press the button you want for it, or clear it. Any button that reaches the player works, including a trackpad click on the Deck, so what you can use depends on the controller. A, B and the D-pad stay the player's. Pause and seek bring the controls up for a moment so you can see the time code and progress, and a pause keeps them up for 5 seconds. Skipping with L1 or R1 doesn't, since Steam's screenshot shortcut uses the same buttons |
@@ -78,8 +78,11 @@ tags out of the tag picker. Family-friendly hides everything, skips games rated 
 AO and PEGI 16 or 18, and only plays trailers Steam marks as suitable for all ages.
 "Skip games you own" (off by default) leaves out trailers for games already in your
 library; with the For you source that leaves your wishlist. DLC is checked on its own,
-so an expansion you don't have yet still plays for a game you own. DLC trailers carry a
+so an expansion you don't have yet still plays for a game you own. "Only DLC for games I
+own" (on by default) skips DLC for games you don't have, from any source. DLC trailers carry a
 small green DLC tag next to the rating.
+
+![A DLC trailer: The Binding of Isaac: Afterbirth with the green DLC tag next to the rating](docs/images/dlc.png)
 
 ## Steam's own screensaver
 

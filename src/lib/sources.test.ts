@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BACKLOG_MAX_MINUTES, SOURCE_OPTIONS, backlogFromApps } from "./sources";
+import { BACKLOG_MAX_MINUTES, CLIENT_SOURCES, SOURCE_OPTIONS, backlogFromApps, ownedGamesFromApps, readOwnedGames } from "./sources";
 
 describe("backlogFromApps", () => {
   it("keeps owned games played under an hour", () => {
@@ -34,5 +34,39 @@ describe("SOURCE_OPTIONS", () => {
     expect(ids).toContain("foryou");
     expect(ids).toContain("wishlist");
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("ownedGamesFromApps", () => {
+  it("keeps every owned game, whatever its playtime", () => {
+    expect(
+      ownedGamesFromApps([
+        { appid: 10, app_type: 1, minutes_playtime_forever: 5000 },
+        { appid: 11, app_type: 4 }, // tool
+        { appid: 0x80000001, app_type: 1 }, // shortcut
+        { appid: 12, app_type: 1 },
+        { appid: 12, app_type: 1 },
+        { app_type: 1 },
+      ]),
+    ).toEqual([10, 12]);
+  });
+});
+
+describe("readOwnedGames", () => {
+  it("reads collectionStore, either shape, and is empty outside Game Mode", () => {
+    const g = globalThis as any;
+    g.collectionStore = { allAppsCollection: { allApps: [{ appid: 5, app_type: 1 }] } };
+    expect(readOwnedGames()).toEqual({ appids: [5], source: "collectionStore.allAppsCollection.allApps" });
+    g.collectionStore = { allAppsCollection: { apps: new Map([[6, { appid: 6, app_type: 1 }]]) } };
+    expect(readOwnedGames().appids).toEqual([6]);
+    delete g.collectionStore;
+    expect(readOwnedGames()).toEqual({ appids: [], source: "none" });
+  });
+});
+
+describe("DLC source", () => {
+  it("is offered and needs client data", () => {
+    expect(SOURCE_OPTIONS.map((o) => o.data)).toContain("dlc");
+    expect(CLIENT_SOURCES).toContain("dlc");
   });
 });

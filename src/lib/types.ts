@@ -1,4 +1,4 @@
-export type TrailerSource = "latest" | "popular" | "trending" | "random" | "tags" | "foryou" | "wishlist";
+export type TrailerSource = "latest" | "popular" | "trending" | "random" | "tags" | "foryou" | "wishlist" | "dlc";
 
 export type UpdateChannel = "release" | "pre-release" | "developer";
 
@@ -66,6 +66,8 @@ export interface Settings {
   muteNavSounds: boolean;
   /** Games banned with the player's stop-sign button, newest first. */
   skippedGames: import("./skipped").SkippedGame[];
+  /** Content: DLC trailers only for games you own. */
+  dlcOnlyForOwned: boolean;
   /** Content controls: no trailers for games already in your library. */
   skipOwnedGames: boolean;
   /** Windows / Mac / SteamOS + Linux icons to the left of the review rating. */

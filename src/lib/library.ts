@@ -65,3 +65,17 @@ export function ownershipFor(
   const dlc = new Set(clips.filter((c) => c.dlc).map((c) => c.appid));
   return (appid) => (dlc.has(appid) ? (storeOwned ? storeOwned.has(appid) : null) : ownsGame(appid));
 }
+
+/**
+ * Content > Only DLC for games I own: drop DLC whose base game (parent_appid)
+ * you don't own. A DLC with no known base game, or a base game whose
+ * ownership can't be read, stays.
+ */
+export function withoutDlcForUnowned<T extends { appid: number; dlc?: boolean; parent_appid?: number }>(
+  clips: T[],
+  enabled: boolean,
+  ownsGame: (appid: number) => boolean | null = isInLibrary,
+): T[] {
+  if (!enabled) return clips;
+  return clips.filter((c) => !c.dlc || c.parent_appid == null || ownsGame(c.parent_appid) !== false);
+}

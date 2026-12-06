@@ -49,10 +49,10 @@ APPID_CACHE_TTL_SECONDS = 6 * 60 * 60
 # Soft preload: at startup, one small GetItems batch per source so switching
 # sources plays within a second. Sources run one after another with a gap so it
 # stays out of the way of the real build.
-PRELOAD_SOURCES = ("latest", "popular", "trending", "random", "tags", "foryou", "wishlist")
+PRELOAD_SOURCES = ("latest", "popular", "trending", "random", "tags", "foryou", "wishlist", "dlc")
 # Sources built from this session's client data (backlog / wishlist): never
 # served from the disk appid cache, and reshuffled every build.
-CLIENT_SOURCES = ("foryou", "wishlist")
+CLIENT_SOURCES = ("foryou", "wishlist", "dlc")
 PRELOAD_SIZE = 40
 PRELOAD_GAP_SECONDS = 2.0
 PRELOAD_WAIT_FOR_BUILD_SECONDS = 120
@@ -146,6 +146,14 @@ class Plugin:
         # The wishlist as read by the frontend (logged-in store data, works for
         # private wishlists). None until it is sent; then the public API is skipped.
         self._wishlist: list[int] | None = None
+        # The DLC source: owned games (Steam's library) and every owned
+        # app including DLC (the store's rgOwnedApps), sent by the frontend;
+        # None until then. Per-game DLC lists are cached on disk because the
+        # store's appdetails is rate limited (lib/sources.py dlc_appids).
+        self._owned_games: list[int] | None = None
+        self._owned_apps: list[int] = []
+        self._dlc_cache_path = runtime / "dlc_cache.json"
+        self._dlc_cache: dict[str, dict[str, Any]] = self._load_dlc_cache()
         # Set when the backlog lands mid-build for "foryou": rebuild once it ends.
         self._rebuild_pending = False
         self._tags_cache: list[dict[str, Any]] = []
@@ -378,6 +386,9 @@ class Plugin:
                 if mode == "foryou" and not self._backlog:
                     self._set_preload_status(mode, "waiting", reason="library not sent yet")
                     continue
+                if mode == "dlc" and not self._owned_games:
+                    self._set_preload_status(mode, "waiting", reason="library not sent yet")
+                    continue
                 if mode == "wishlist" and self._wishlist is None:
                     self._set_preload_status(mode, "waiting", reason="wishlist not sent yet")
                     continue  # preloaded once the frontend sends it (set_wishlist)
@@ -481,6 +492,48 @@ class Plugin:
             asyncio.create_task(self._preload_sources(CLIENT_SOURCES))
         return len(clean)
 
+    def _load_dlc_cache(self) -> dict[str, dict[str, Any]]:
+        try:
+            data = json.loads(self._dlc_cache_path.read_text())
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError) as exc:
+            decky.logger.warning("dlc cache unreadable, starting over | err=%s", exc)
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _save_dlc_cache(self) -> None:
+        try:
+            tmp = self._dlc_cache_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self._dlc_cache))
+            os.replace(tmp, self._dlc_cache_path)
+        except OSError as exc:
+            decky.logger.warning("dlc cache save failed | err=%s games=%d", exc, len(self._dlc_cache))
+
+    async def set_owned(self, games: list[int], apps: list[int]) -> int:
+        """Store owned games and owned apps (DLC included) for the DLC source."""
+        clean_games = list(dict.fromkeys(int(a) for a in games if isinstance(a, int) and a > 0)) if isinstance(games, list) else []
+        clean_apps = list(dict.fromkeys(int(a) for a in apps if isinstance(a, int) and a > 0)) if isinstance(apps, list) else []
+        changed = clean_games != self._owned_games or clean_apps != self._owned_apps
+        self._owned_games, self._owned_apps = clean_games, clean_apps
+        settings = load_settings(self._settings_path)
+        source = settings.get("source")
+        decky.logger.info(
+            "set_owned | games=%d apps=%d changed=%s source=%s building=%s",
+            len(clean_games), len(clean_apps), changed, source, self._playlist_building,
+        )
+        if not changed:
+            return len(clean_games)
+        self._preloaded.pop("dlc", None)
+        if source == "dlc":
+            if self._playlist_building:
+                self._rebuild_pending = True
+            else:
+                await self.refresh_playlist()
+        elif settings.get("preloadPlaylists", True):
+            asyncio.create_task(self._preload_sources(("dlc",)))
+        return len(clean_games)
+
     async def get_popular_tags(self) -> list[dict[str, Any]]:
         """Steam's popular tags [{tagid, name}] for the tag picker, cached a day."""
         if self._tags_cache and time.time() - self._tags_cached_at < TAGS_CACHE_TTL_SECONDS:
@@ -531,7 +584,8 @@ class Plugin:
         if appids is not None:
             decky.logger.info("candidates: using cached appids | source=%s count=%d", source, len(appids))
             return appids, dict(self._cached_origins), {}, True
-        steamid = await loop.run_in_executor(None, read_steamid64) if mode in CLIENT_SOURCES else None
+        # Only the wishlist sources need the Steam ID (public wishlist fallback).
+        steamid = await loop.run_in_executor(None, read_steamid64) if mode in ("foryou", "wishlist") else None
         tags = list(settings.get("tags") or [])
         backlog = list(self._backlog)
         wishlist = list(self._wishlist) if self._wishlist is not None else None
@@ -544,9 +598,12 @@ class Plugin:
             None,
             lambda: get_candidate_appids(
                 curl_json, mode, tags=tags, steamid=steamid, backlog=backlog, origins=origins,
-                wishlist=wishlist,
+                wishlist=wishlist, owned_games=list(self._owned_games or []),
+                owned_apps=list(self._owned_apps), dlc_cache=self._dlc_cache,
             ),
         )
+        if mode == "dlc":
+            self._save_dlc_cache()
         raw_counts = origins.pop(-1, None)
         counts: dict[str, int] = {}
         if raw_counts:

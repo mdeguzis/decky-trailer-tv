@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import random
+import time
 from typing import Any, Callable, Iterable
 
 from .content_policy import (
@@ -15,7 +16,7 @@ from .content_policy import (
     blocked_reason_appdetails,
     blocked_reason_item,
 )
-from .sources import foryou_appids, tag_appids, wishlist_appids
+from .sources import dlc_appids, foryou_appids, tag_appids, wishlist_appids
 
 # Routes through the same handler as the rest of the plugin (see lib.plugin_logging)
 # while keeping this module free of a hard decky dependency so it stays unit-testable.
@@ -46,6 +47,7 @@ SOURCE_MODE: dict[str, str] = {
     "tags":     "tags",
     "foryou":   "foryou",
     "wishlist": "wishlist",
+    "dlc":      "dlc",
 }
 
 # featured-mode sources -> which buckets to lead with
@@ -68,6 +70,10 @@ def get_candidate_appids(
     backlog: Iterable[int] = (),
     origins: dict[int, str] | None = None,
     wishlist: Iterable[int] | None = None,
+    owned_games: Iterable[int] = (),
+    owned_apps: Iterable[int] = (),
+    dlc_cache: dict[str, dict[str, Any]] | None = None,
+    now: float | None = None,
 ) -> list[int]:
     """Return ordered/shuffled candidate app IDs for the given source.
 
@@ -78,8 +84,15 @@ def get_candidate_appids(
     - tags: games matching ANY of the selected Steam tags (store search).
     - foryou: the user's wishlist plus their unplayed library (backlog).
     - wishlist: just the user's wishlist.
+    - dlc: DLC you don't own for games you do (lib/sources.py dlc_appids).
     """
     mode = SOURCE_MODE.get(source, "featured")
+
+    if mode == "dlc":
+        return dlc_appids(
+            fetch_json, owned_games, owned_apps, dlc_cache if dlc_cache is not None else {},
+            time.time() if now is None else now, origins=origins,
+        )
 
     if mode == "tags":
         return tag_appids(fetch_json, tags, origins=origins)
