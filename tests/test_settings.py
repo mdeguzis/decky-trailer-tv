@@ -184,6 +184,21 @@ def test_skipped_games_saved_and_cleaned(tmp_path):
     assert save_settings(path, {"skippedGames": "nope"})["skippedGames"] == []
 
 
+def test_skipped_dlc_entries_kept_apart_from_the_game(tmp_path):
+    path = tmp_path / "settings.json"
+    saved = save_settings(path, {"skippedGames": [
+        {"appid": 10, "name": "Ten", "dlc": True},
+        {"appid": 10, "name": "Ten"},
+        {"appid": 10, "name": "dup", "dlc": True},
+        {"appid": 20, "name": "Twenty", "dlc": "yes"},
+    ]})["skippedGames"]
+    assert saved == [
+        {"appid": 10, "name": "Ten", "dlc": True},
+        {"appid": 10, "name": "Ten"},
+        {"appid": 20, "name": "Twenty"},
+    ]
+
+
 def test_skipped_games_capped(tmp_path):
     path = tmp_path / "settings.json"
     many = [{"appid": i, "name": str(i)} for i in range(1, 1200)]

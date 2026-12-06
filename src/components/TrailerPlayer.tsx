@@ -31,7 +31,7 @@ import {
   withoutDlcForUnowned,
   withoutOwned,
 } from "../lib/library";
-import { addSkipped, withoutSkipped } from "../lib/skipped";
+import { addSkipped, isSkipped, skipSets, withoutSkipped, type SkipSets } from "../lib/skipped";
 import { attachButtonCatcher, createButtonCatcher, type CatchAllHost } from "../lib/buttonCatcher";
 import { leaveTrailerTv } from "../lib/exitNavigation";
 import {
@@ -305,6 +305,19 @@ function Glyph({
 const APPLE_GLYPH_SCALE = 1.1;
 const APPLE_GLYPH_DROP = "5.5%";
 
+// A base game's name for "DLC for <game>": Steam's own app overview when you
+// have it, else the app id.
+function baseGameName(appid: number): string {
+  try {
+    const overview = (globalThis as { appStore?: { GetAppOverviewByAppID?: (id: number) => { display_name?: string } | null } })
+      .appStore?.GetAppOverviewByAppID?.(appid);
+    if (overview?.display_name) return overview.display_name;
+  } catch {
+    /* fall back to the id */
+  }
+  return `App ${appid}`;
+}
+
 // The store's flat four-pane Windows logo (react-icons' FaWindows is the
 // older slanted one).
 function WindowsIcon() {
@@ -441,7 +454,7 @@ export function TrailerPlayer() {
   // Content > Only DLC for games I own.
   const dlcOnlyRef = useRef(true);
   // Games banned with the stop-sign button (settings.skippedGames).
-  const skippedRef = useRef<Set<number>>(new Set());
+  const skippedRef = useRef<SkipSets>(skipSets([]));
   // Debug overlay: the last button the player saw, so a new controller's
   // buttons (a PS4 / PS5 touchpad click, back grips) can be identified.
   const [lastInput, setLastInput] = useState<string>("none yet");
@@ -824,7 +837,7 @@ export function TrailerPlayer() {
         // Content controls > Skip games you own. Owned clips stay "known" so
         // later polls don't add them back.
         skipOwnedRef.current = !!s.skipOwnedGames;
-        skippedRef.current = new Set((s.skippedGames ?? []).map((g) => g.appid));
+        skippedRef.current = skipSets(s.skippedGames ?? []);
         dlcOnlyRef.current = s.dlcOnlyForOwned !== false;
         // Ownership comes from the store's owned-apps list (Steam's library
         // collection also lists games you don't own). Wait for it briefly
@@ -1443,22 +1456,34 @@ export function TrailerPlayer() {
   const shortcutActionRef = useRef<(button: number) => boolean>(() => false);
   shortcutActionRef.current = (button: number) => !!shortcutAction(button, !!settings?.buttonShortcuts, hotkeys);
 
-  // The stop-sign button: never play this game again. Saved to
-  // settings.skippedGames (Settings > Skipped Games undoes it), dropped from
-  // this playlist, and the next trailer starts.
+  // The stop-sign button: never play this game again. On a DLC trailer it
+  // skips all DLC for the base game instead (the game's own trailers still
+  // play). Saved to settings.skippedGames (Settings > Skipped Games undoes
+  // it), dropped from this playlist, and the next trailer starts.
   const skipGame = async () => {
     if (!current) return;
     const { appid, name } = current;
-    skippedRef.current.add(appid);
+    const parent = current.dlc ? current.parent_appid : undefined;
+    const entry =
+      parent != null
+        ? { appid: parent, name: baseGameName(parent), dlc: true }
+        : { appid, name };
+    (entry.dlc ? skippedRef.current.dlcParents : skippedRef.current.games).add(entry.appid);
     // The clip after it slides into this index; past the end wraps to 0.
-    const remaining = clips.filter((c) => c.appid !== appid);
+    const remaining = clips.filter((c) => !isSkipped(c, skippedRef.current));
     setClips(remaining);
     setIndex((i) => (i >= remaining.length ? 0 : i));
-    flashNote(`Won't play ${name} again. Undo it in Settings > Skipped Games.`);
+    flashNote(
+      entry.dlc
+        ? `Won't play DLC for ${entry.name} again. Undo it in Settings > Skipped Games.`
+        : `Won't play ${name} again. Undo it in Settings > Skipped Games.`,
+    );
     try {
       const fresh = await getSettings();
-      await saveSettings({ skippedGames: addSkipped(fresh.skippedGames ?? [], { appid, name }) });
-      logEvent("INFO", "player control: game skipped for good", { appid, name, source: "stop-sign button" });
+      await saveSettings({ skippedGames: addSkipped(fresh.skippedGames ?? [], entry) });
+      logEvent("INFO", "player control: skipped for good", {
+        appid, name, skipped: entry, removedFromPlaylist: clips.length - remaining.length, source: "stop-sign button",
+      });
     } catch (e) {
       logEvent("WARNING", "player control: saving skipped game failed", { appid, name, error: String(e) });
     }

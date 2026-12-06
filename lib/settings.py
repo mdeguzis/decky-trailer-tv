@@ -77,18 +77,26 @@ MAX_SKIPPED = 1000  # mirrors src/lib/skipped.ts
 
 
 def clean_skipped(value: Any) -> list[dict[str, Any]]:
-    """[{appid, name}] with real app ids, no repeats (first wins), at most MAX_SKIPPED."""
+    """[{appid, name, dlc?}] with real app ids, no repeats (first wins), at most MAX_SKIPPED.
+
+    dlc: true marks a base game whose DLC is skipped (the game itself still
+    plays); a game and its DLC are separate entries.
+    """
     out: list[dict[str, Any]] = []
-    seen: set[int] = set()
+    seen: set[tuple[int, bool]] = set()
     for entry in value if isinstance(value, list) else []:
         if not isinstance(entry, dict):
             continue
         appid = entry.get("appid")
-        if not isinstance(appid, int) or isinstance(appid, bool) or appid <= 0 or appid in seen:
+        dlc = entry.get("dlc") is True
+        if not isinstance(appid, int) or isinstance(appid, bool) or appid <= 0 or (appid, dlc) in seen:
             continue
         name = entry.get("name")
-        seen.add(appid)
-        out.append({"appid": appid, "name": name[:200] if isinstance(name, str) and name else f"App {appid}"})
+        seen.add((appid, dlc))
+        cleaned: dict[str, Any] = {"appid": appid, "name": name[:200] if isinstance(name, str) and name else f"App {appid}"}
+        if dlc:
+            cleaned["dlc"] = True
+        out.append(cleaned)
         if len(out) >= MAX_SKIPPED:
             break
     return out

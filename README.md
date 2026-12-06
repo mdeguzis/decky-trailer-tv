@@ -62,7 +62,7 @@ through the player, the controls and every setting, with screenshots.
 | Show library and wishlist icon | Settings > Player. On by default. A small icon before the game title: three bars if the game is in your library, a bookmark if it's on your wishlist. It hides with the title while the controls are up |
 | Show review rating | Settings > Player. On by default. Steam's overall user review rating, like Very Positive (92%), in small blue text just under the game title while the player controls are away |
 | Show platforms | Settings > Player. On by default. Windows, Mac and SteamOS + Linux icons for the systems the game runs on natively, to the left of the review rating |
-| Skipped games | The stop-sign button on the player's control bar keeps the playing game out of future playlists. Settings > Skipped Games lists them, and Remove puts one back |
+| Skipped games | The stop-sign button on the player's control bar keeps the playing game out of future playlists. On a DLC trailer it stops all DLC for that game instead, and the game's own trailers keep playing. Settings > Skipped Games lists them (DLC ones as "DLC for" the game), and Remove puts one back |
 | Show up next | Settings > Player. Off by default. The next game's name in the same blue text, just above the player controls. "Info text size" picks Small, Medium (default) or Large for the game title, the rating and up next, and moves the title up when it needs the room |
 
 ## Content controls
