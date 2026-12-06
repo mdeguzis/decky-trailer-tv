@@ -6,6 +6,7 @@ import { SectionTab } from "./tabs/SectionTab";
 import { SkippedTab } from "./tabs/SkippedTab";
 import { PlayerSettingsSection } from "./PlayerSettingsSection";
 import { ContentControlsSection } from "./ContentControlsSection";
+import { TrailerSourceSection } from "./TrailerSourceSection";
 import { PlaylistTab } from "./tabs/PlaylistTab";
 import { HistoryTab } from "./tabs/HistoryTab";
 import { LogsTab } from "./tabs/LogsTab";
@@ -62,6 +63,7 @@ export function SettingsPage() {
       route: tabToRoute("content"),
       content: (
         <SectionTab>
+          <TrailerSourceSection />
           <ContentControlsSection />
         </SectionTab>
       ),

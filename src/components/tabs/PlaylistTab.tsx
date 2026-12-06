@@ -1,20 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { DialogButton, DropdownItem, PanelSectionRow, ToggleField } from "@decky/ui";
+import { DialogButton } from "@decky/ui";
 import {
   getPlaylist,
   refreshPlaylist,
   getBuildStatus,
-  getSettings,
-  setSettings,
   logEvent,
 } from "../../lib/backend";
-import type { TrailerClip, TrailerSource } from "../../lib/types";
+import type { TrailerClip } from "../../lib/types";
 import { openStorePage } from "../../lib/steamStore";
 import { TrailerListView } from "./TrailerListView";
-import { SOURCE_OPTIONS } from "../../lib/sources";
-import { sendClientData } from "../../lib/backlog";
-import { CLIENT_SOURCES } from "../../lib/sources";
-import { showTagPicker } from "../TagPickerModal";
 
 
 export function PlaylistTab() {
@@ -22,18 +16,7 @@ export function PlaylistTab() {
   const [building, setBuilding] = useState(false);
   const [buildTotal, setBuildTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [source, setSource] = useState<TrailerSource>("popular");
-  const [tags, setTags] = useState<number[]>([]);
-  const [preload, setPreload] = useState(true);
   const pollRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    void getSettings().then((s) => {
-      setSource(s.source ?? "popular");
-      setTags(s.tags ?? []);
-      setPreload(s.preloadPlaylists ?? true);
-    });
-  }, []);
 
   // Poll continuously while the tab is mounted so the list updates live whether
   // the build was started here OR from the QAM "Refresh trailers" button. The
@@ -65,21 +48,6 @@ export function PlaylistTab() {
     // The mounted poll above reflects progress; no separate poll needed.
   };
 
-  const handleSourceChange = async (next: TrailerSource) => {
-    if (next === source) return;
-    setSource(next);
-    logEvent("INFO", "playlist tab: source changed", { source: next });
-    if (CLIENT_SOURCES.includes(next)) await sendClientData("playlist tab source change");
-    await setSettings({ source: next });
-    await refreshPlaylist();
-  };
-
-  const handleTagsChange = async (next: number[]) => {
-    setTags(next);
-    logEvent("INFO", "playlist tab: tags changed", { tags: next });
-    await setSettings({ tags: next });
-    await refreshPlaylist();
-  };
 
   return (
     <TrailerListView
@@ -96,36 +64,6 @@ export function PlaylistTab() {
         >
           {building ? "Refreshing..." : "Refresh"}
         </DialogButton>
-      }
-      subheader={
-        <PanelSectionRow>
-          <DropdownItem
-            label="Source"
-            rgOptions={SOURCE_OPTIONS.map((o) => ({ data: o.data, label: o.label }))}
-            selectedOption={source}
-            onChange={(o) => void handleSourceChange(o.data as TrailerSource)}
-            disabled={building}
-          />
-          {source === "tags" && (
-            <DialogButton
-              style={{ marginTop: 8 }}
-              disabled={building}
-              onClick={() => showTagPicker(tags, (t) => void handleTagsChange(t))}
-            >
-              Choose tags ({tags.length} picked)
-            </DialogButton>
-          )}
-          <ToggleField
-            label="Preload playlists"
-            description="When the plugin starts, load a few trailers for every source so switching starts right away. Turn off to save data."
-            checked={preload}
-            onChange={(v) => {
-              setPreload(v);
-              logEvent("INFO", "playlist tab: preload toggled", { preloadPlaylists: v });
-              void setSettings({ preloadPlaylists: v });
-            }}
-          />
-        </PanelSectionRow>
       }
       loading={loading}
       emptyText="No trailers loaded yet. Press Refresh to build the playlist."

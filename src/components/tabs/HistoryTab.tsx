@@ -22,9 +22,9 @@ export function HistoryTab() {
 
   return (
     <TrailerListView
-      title="Played this session"
+      title="Recently played"
       loading={loading}
-      emptyText="No trailers played yet this session."
+      emptyText="No trailers played yet."
       items={history.map((entry, i) => ({
         key: `${entry.appid}`,
         index: i + 1,

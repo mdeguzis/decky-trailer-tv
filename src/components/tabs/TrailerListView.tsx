@@ -1,4 +1,4 @@
-import { Focusable, TextField } from "@decky/ui";
+import { DialogButton, Focusable, TextField } from "@decky/ui";
 import { useState, type ReactNode } from "react";
 import { filterBySearch } from "../../lib/search";
 
@@ -66,11 +66,21 @@ export function TrailerListView({
       {subheader && <div style={{ marginBottom: 10 }}>{subheader}</div>}
       {!loading && items.length > 0 && (
         <div style={{ marginBottom: 8 }}>
-          <TextField
-            label="Search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          {/* Our own label, so the box and Clear sit on one centred row
+              (TextField's label adds space that pushed Clear below the box). */}
+          <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: 1, color: "#8b929a", marginBottom: 6 }}>SEARCH</div>
+          <Focusable style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <TextField value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+            <DialogButton
+              style={{ width: 90, minWidth: 90, flexShrink: 0 }}
+              disabled={!searching}
+              onClick={() => setQuery("")}
+            >
+              Clear
+            </DialogButton>
+          </Focusable>
           {searching && (
             <div style={{ ...DIM, padding: "4px 4px 0" }}>
               Showing {shown.length} of {items.length}
