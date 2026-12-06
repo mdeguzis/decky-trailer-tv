@@ -167,3 +167,31 @@ export async function isOnWishlist(appid: number): Promise<boolean | null> {
     return null;
   }
 }
+
+// The store's owned-apps list (dynamicstore/userdata rgOwnedApps), which,
+// unlike Steam's library collection, includes DLC. Cached for a few minutes
+// so a playlist load doesn't fetch it per clip.
+const OWNED_CACHE_MS = 5 * 60 * 1000;
+let ownedCache: { at: number; apps: Set<number> } | null = null;
+
+/** Apps (games and DLC) the account owns, or null when the store can't be read. */
+export async function getStoreOwnedApps(now = Date.now()): Promise<Set<number> | null> {
+  if (ownedCache && now - ownedCache.at < OWNED_CACHE_MS) return ownedCache.apps;
+  try {
+    const res = await fetch(`https://store.steampowered.com/dynamicstore/userdata/?t=${now}`, {
+      credentials: "include",
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!Array.isArray(data?.rgOwnedApps)) return null;
+    ownedCache = { at: now, apps: new Set<number>(data.rgOwnedApps.filter((a: unknown) => typeof a === "number")) };
+    return ownedCache.apps;
+  } catch {
+    return null;
+  }
+}
+
+/** For tests. */
+export function clearStoreOwnedCache(): void {
+  ownedCache = null;
+}

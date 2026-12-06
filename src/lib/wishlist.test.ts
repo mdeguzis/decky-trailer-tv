@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { buildAppidServicePacket, parseServiceReply, readVarintFields, wishlistResultFrom } from "./wishlist";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  buildAppidServicePacket,
+  clearStoreOwnedCache,
+  getStoreOwnedApps,
+  parseServiceReply,
+  readVarintFields,
+  wishlistResultFrom,
+} from "./wishlist";
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 
@@ -63,5 +70,31 @@ describe("remove packet", () => {
     const hlen = new DataView(pkt.buffer).getUint32(4, true);
     expect(new TextDecoder().decode(pkt.subarray(10, 8 + hlen))).toBe("Wishlist.RemoveFromWishlist#1");
     expect(hex(pkt.subarray(8 + hlen))).toBe("0890f445");
+  });
+});
+
+describe("getStoreOwnedApps", () => {
+  afterEach(() => {
+    clearStoreOwnedCache();
+    vi.unstubAllGlobals();
+  });
+  const reply = (body: unknown, ok = true) => vi.fn(async () => ({ ok, json: async () => body }));
+
+  it("reads rgOwnedApps (games and DLC) and caches it", async () => {
+    const fetch = reply({ rgOwnedApps: [10, 2138330, "x"] });
+    vi.stubGlobal("fetch", fetch);
+    expect(await getStoreOwnedApps(1000)).toEqual(new Set([10, 2138330]));
+    await getStoreOwnedApps(2000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it("is null when the store can't be read", async () => {
+    vi.stubGlobal("fetch", reply({}, false));
+    expect(await getStoreOwnedApps()).toBeNull();
+    vi.stubGlobal("fetch", reply({ rgWishlist: [] }));
+    expect(await getStoreOwnedApps()).toBeNull();
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new Error("offline");
+    }));
+    expect(await getStoreOwnedApps()).toBeNull();
   });
 });

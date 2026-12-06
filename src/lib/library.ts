@@ -49,3 +49,19 @@ export function withoutOwned<T extends { appid: number }>(
   const kept = clips.filter((c) => owns(c.appid) !== true);
   return { kept, skipped: clips.length - kept.length };
 }
+
+/**
+ * Ownership for a playlist that may hold DLC. Games come from Steam's library
+ * (isInLibrary); DLC isn't in it, so DLC comes from the store's owned-apps
+ * list, and is unknown (null, so it stays) when that couldn't be read. Owning
+ * a game never counts as owning its DLC: an expansion for a game you own
+ * still plays with "Skip games you own" on (2026-12-06).
+ */
+export function ownershipFor(
+  clips: { appid: number; dlc?: boolean }[],
+  storeOwned: Set<number> | null,
+  ownsGame: (appid: number) => boolean | null = isInLibrary,
+): (appid: number) => boolean | null {
+  const dlc = new Set(clips.filter((c) => c.dlc).map((c) => c.appid));
+  return (appid) => (dlc.has(appid) ? (storeOwned ? storeOwned.has(appid) : null) : ownsGame(appid));
+}

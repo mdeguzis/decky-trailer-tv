@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import { DialogButton, findSP, Focusable, GamepadButton, Navigation, type GamepadEvent } from "@decky/ui";
 import { FaBackward, FaBan, FaBookmark, FaFilm, FaForward, FaPause, FaPlay, FaRegBookmark, FaShoppingCart, FaSteam, FaApple, FaStepBackward, FaStepForward, FaVolumeMute, FaVolumeUp } from "react-icons/fa";
-import { addToWishlist, isOnWishlist, removeFromWishlist } from "../lib/wishlist";
+import { addToWishlist, getStoreOwnedApps, isOnWishlist, removeFromWishlist } from "../lib/wishlist";
 import {
   ABOVE_BAR,
   BAR_PADDING_PX,
@@ -24,7 +24,7 @@ import {
   RATING_GAP,
 } from "../lib/playerLayout";
 import { openStorePage } from "../lib/steamStore";
-import { isInLibrary, openLibraryPage, withoutOwned } from "../lib/library";
+import { isInLibrary, openLibraryPage, ownershipFor as clipOwnership, withoutOwned } from "../lib/library";
 import { addSkipped, withoutSkipped } from "../lib/skipped";
 import { attachButtonCatcher, createButtonCatcher, type CatchAllHost } from "../lib/buttonCatcher";
 import { leaveTrailerTv } from "../lib/exitNavigation";
@@ -313,6 +313,8 @@ function WindowsIcon() {
 }
 // Longest the title waits for the wishlist check before showing without it.
 const OWNERSHIP_WAIT_MS = 1500;
+// Longest a playlist load waits for the store's owned-apps list (DLC ownership).
+const STORE_OWNED_WAIT_MS = 3000;
 // Space between the title badge (1em of the title font) and the title text.
 const OWNERSHIP_ICON_GAP = 10;
 
@@ -422,6 +424,9 @@ export function TrailerPlayer() {
   const stopSystemVolumeRef = useRef<(() => void) | null>(null);
   // Content controls > Skip games you own, read once the settings load.
   const skipOwnedRef = useRef(false);
+  // Apps the account owns per the store, DLC included (Steam's library list
+  // has no DLC). Null until loaded or when the store can't be read.
+  const storeOwnedRef = useRef<Set<number> | null>(null);
   // Games banned with the stop-sign button (settings.skippedGames).
   const skippedRef = useRef<Set<number>>(new Set());
   // Debug overlay: the last button the player saw, so a new controller's
@@ -811,7 +816,17 @@ export function TrailerPlayer() {
             skipped: pl.length - notSkipped.length, source: "settings.skippedGames",
           });
         }
-        const owned = withoutOwned(notSkipped, skipOwnedRef.current);
+        // DLC ownership needs the store's list; wait for it briefly only when
+        // it decides what plays, otherwise fill it in the background.
+        const ownedApps = getStoreOwnedApps().then((apps) => {
+          storeOwnedRef.current = apps;
+          if (!apps) logEvent("DEBUG", "store owned apps unavailable, DLC ownership unknown", {});
+          return apps;
+        });
+        if (skipOwnedRef.current) {
+          await Promise.race([ownedApps, new Promise((r) => window.setTimeout(r, STORE_OWNED_WAIT_MS))]);
+        }
+        const owned = withoutOwned(notSkipped, skipOwnedRef.current, clipOwnership(notSkipped, storeOwnedRef.current));
         if (owned.skipped) {
           logEvent("INFO", "playlist: skipped games you own", {
             skipped: owned.skipped, kept: owned.kept.length, source: "collectionStore.allAppsCollection",
@@ -866,7 +881,11 @@ export function TrailerPlayer() {
           setClips((prev) => {
             const fresh = pl.filter((c) => !knownAppidsRef.current.has(c.appid));
             fresh.forEach((c) => knownAppidsRef.current.add(c.appid));
-            const incoming = withoutOwned(withoutSkipped(fresh, skippedRef.current), skipOwnedRef.current).kept;
+            const incoming = withoutOwned(
+              withoutSkipped(fresh, skippedRef.current),
+              skipOwnedRef.current,
+              clipOwnership(fresh, storeOwnedRef.current),
+            ).kept;
             if (incoming.length === 0) return prev;
             const next = [...prev, ...incoming];
             if (prev.length === 0) {
@@ -991,7 +1010,11 @@ export function TrailerPlayer() {
             setClips((prev) => {
               const fresh = pl.filter((c) => !knownAppidsRef.current.has(c.appid));
               fresh.forEach((c) => knownAppidsRef.current.add(c.appid));
-              const incoming = withoutOwned(withoutSkipped(fresh, skippedRef.current), skipOwnedRef.current).kept;
+              const incoming = withoutOwned(
+              withoutSkipped(fresh, skippedRef.current),
+              skipOwnedRef.current,
+              clipOwnership(fresh, storeOwnedRef.current),
+            ).kept;
               if (incoming.length === 0) return prev;
               logEvent("DEBUG", "playlist wrap: appended clips", {
                 added: incoming.length,
@@ -1181,7 +1204,7 @@ export function TrailerPlayer() {
   // three appear together.
   // Platform icons and the review rating share the row under the title.
   const platformsShown = !!(settings?.showPlatforms && current?.platforms?.length);
-  const infoRowShown = !!((settings?.showReviewRating && current?.review) || platformsShown);
+  const infoRowShown = !!((settings?.showReviewRating && current?.review) || platformsShown || current?.dlc);
   // Icons scale from the text beside them (see glyphPx / badgeBoxPx).
   const titlePx = titleFontSize(settings?.reviewRatingSize);
   const ratingPx = reviewFontSize(settings?.reviewRatingSize);
@@ -1207,7 +1230,8 @@ export function TrailerPlayer() {
     let live = true;
     const appid = current.appid;
     // Already yours: no wishlist lookup, the button opens its library page.
-    const owned = isInLibrary(appid);
+    // DLC isn't in Steam's library list; its ownership comes from the store.
+    const owned = current.dlc ? !!storeOwnedRef.current?.has(appid) : isInLibrary(appid);
     logEvent("DEBUG", "player: library check", { appid, inLibrary: owned, source: "collectionStore.allAppsCollection" });
     if (owned) {
       setInLibrary(true);
@@ -1261,7 +1285,7 @@ export function TrailerPlayer() {
   const wishlistHotkey = () => {
     if (!current) return;
     const { appid, name } = current;
-    if (inLibrary || isInLibrary(appid)) {
+    if (inLibrary || (current.dlc ? !!storeOwnedRef.current?.has(appid) : isInLibrary(appid))) {
       logEvent("INFO", "player shortcut: wishlist skipped, game is owned", { appid, name });
       flashNote(`${name} is already in your library`);
       return;
@@ -1764,6 +1788,25 @@ export function TrailerPlayer() {
                       )}
                     </Glyph>
                   ))}
+                </span>
+              )}
+              {current.dlc && (
+                // Store-style tag, so an expansion isn't mistaken for the game.
+                <span
+                  style={{
+                    display: "inline-block",
+                    marginRight: 10,
+                    padding: "0 6px",
+                    borderRadius: 2,
+                    background: "#4c6b22",
+                    color: "#d2efa9",
+                    fontSize: "0.75em",
+                    lineHeight: 1.5,
+                    verticalAlign: "0.1em",
+                    textShadow: "none",
+                  }}
+                >
+                  DLC
                 </span>
               )}
               {settings?.showReviewRating && current.review && reviewText(current.review)}

@@ -14,6 +14,9 @@ export interface TrailerClip {
   review?: { label: string; percent: number | null; count: number };
   /** Why it is in the playlist: "tag:<id>", "wishlist" or "backlog". */
   origin?: string;
+  /** A DLC trailer (GetItems type 4); its base game is parent_appid. */
+  dlc?: boolean;
+  parent_appid?: number;
   /** Native OSes, store order; absent on older cached clips. */
   platforms?: ("windows" | "mac" | "linux")[];
 }
