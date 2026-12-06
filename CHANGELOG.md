@@ -4,6 +4,48 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-12-06
+
+### Added
+- New player bar along the bottom, like Steam's own video player: previous,
+  pause and next, the time code, a progress bar you can tap, volume, a stop
+  sign, Store and wishlist. It hides after a few seconds, and the game title
+  takes its place in the bottom left with the review rating under it.
+- L2 and R2 jump back or forward 10 seconds, and pausing shows the bar so you
+  can see where you are.
+- Every hotkey can be moved to another button: open Settings > Controls >
+  Customize hotkeys, pick an action and press the button you want. Y toggles
+  the playing game on your wishlist by default.
+- Icons before the title show whether you own the game (Steam's In Library
+  flag) or have it on your wishlist, and Windows, macOS and SteamOS + Linux
+  icons sit before the rating.
+- DLC trailers, with a small green DLC tag. A new DLC source plays DLC you
+  don't have yet for games you own, starting with the games you've played
+  most. Two Content options control it: Only DLC for games I own and DLC for
+  games I've played first.
+- The stop sign keeps a game out of future playlists. Settings > Skipped Games
+  lists them and puts them back.
+- Skip games you own (Content), off by default.
+- Volume controls system volume, Mute navigation sounds and Show platforms
+  options, and the Deck's volume buttons now show the player's volume slider.
+- Search boxes on Trailer Playlist, Trailer History and Skipped Games.
+- A user guide with screenshots on the wiki, linked from the README.
+
+### Changed
+- Settings is split into General, Player, Controls, Content and Skipped Games.
+  Source and Preload playlists moved to Content.
+- B takes two presses to close the screensaver: the first shows "Press B
+  again to exit" in the top right.
+- Trailer History is kept across restarts (the last 200 trailers).
+- Info text size scales the game title as well as the rating.
+- The review rating is on by default.
+
+### Fixed
+- Hotkeys, Y and the Deck's trackpad click work even when Steam's focus isn't
+  on the player. Before, they could do nothing at all.
+- Closing with B could land on another Trailer TV page and keep playing.
+- Steam's own top and bottom bars no longer show over the player at the start.
+
 ## [0.11.0] - 2026-12-04
 
 ### Added
