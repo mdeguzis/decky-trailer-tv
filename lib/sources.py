@@ -249,8 +249,14 @@ def dlc_appids(
     rng: random.Random | None = None,
     origins: dict[int, str] | None = None,
     max_lookups: int = DLC_LOOKUPS_PER_BUILD,
+    played: Iterable[int] = (),
+    prefer_played: bool = False,
 ) -> list[int]:
     """DLC you don't own for games you do, shuffled.
+
+    With ``prefer_played`` the games in ``played`` (most played first, as
+    given) are looked up first and their DLC plays first, each group
+    shuffled; otherwise everything is shuffled together.
 
     ``cache`` maps str(game appid) -> {"at", "dlc"} and is updated in place
     (the caller saves it). A failed lookup is logged and skipped, and the
@@ -260,8 +266,13 @@ def dlc_appids(
     rng = rng or random.Random()
     games = [int(g) for g in dict.fromkeys(owned_games) if isinstance(g, int) and g > 0]
     have = {int(a) for a in owned_apps if isinstance(a, int)}
-    rng.shuffle(games)
+    played_order = [int(g) for g in dict.fromkeys(played) if isinstance(g, int) and g > 0] if prefer_played else []
+    played_set = set(played_order)
+    rest = [g for g in games if g not in played_set]
+    rng.shuffle(rest)
+    games = [g for g in played_order if g in set(games)] + rest
     out: list[int] = []
+    first: list[int] = []
     seen: set[int] = set()
     lookups = failed = cached = 0
     for game in games:
@@ -283,13 +294,15 @@ def dlc_appids(
         for d in dlc:
             if d not in have and d not in seen:
                 seen.add(d)
-                out.append(d)
+                (first if game in played_set else out).append(d)
                 if origins is not None:
                     origins[d] = f"dlc:{game}"
+    rng.shuffle(first)
     rng.shuffle(out)
+    out = first + out
     log = logger.warning if failed and failed == lookups and not cached else logger.info
     log(
-        "dlc_appids: done | games=%d cached=%d looked_up=%d failed=%d dlc_not_owned=%d",
-        len(games), cached, lookups, failed, len(out),
+        "dlc_appids: done | games=%d cached=%d looked_up=%d failed=%d dlc_not_owned=%d played_first=%s from_played=%d",
+        len(games), cached, lookups, failed, len(out), prefer_played, len(first),
     )
     return out

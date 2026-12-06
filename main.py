@@ -152,6 +152,8 @@ class Plugin:
         # store's appdetails is rate limited (lib/sources.py dlc_appids).
         self._owned_games: list[int] | None = None
         self._owned_apps: list[int] = []
+        # Owned games you've played, most played first (for dlcPreferPlayed).
+        self._played_games: list[int] = []
         self._dlc_cache_path = runtime / "dlc_cache.json"
         self._dlc_cache: dict[str, dict[str, Any]] = self._load_dlc_cache()
         # Set when the backlog lands mid-build for "foryou": rebuild once it ends.
@@ -235,6 +237,16 @@ class Plugin:
             else:
                 await self.refresh_playlist()
             asyncio.create_task(self._preload_sources(PRELOAD_SOURCES))
+        elif before.get("dlcPreferPlayed") != updated.get("dlcPreferPlayed"):
+            # Only the DLC source's order changes.
+            self._preloaded.pop("dlc", None)
+            if updated.get("source") == "dlc":
+                decky.logger.info("dlcPreferPlayed changed, rebuilding the DLC playlist | on=%s", updated.get("dlcPreferPlayed"))
+                self._playlist_source = ""
+                if self._playlist_building:
+                    self._rebuild_pending = True
+                else:
+                    await self.refresh_playlist()
         return updated
 
     async def get_playlist(self, force_refresh: bool = False) -> list[dict[str, Any]]:
@@ -272,6 +284,12 @@ class Plugin:
             return self._playlist
         settings = load_settings(self._settings_path)
         source = source_key(settings)
+        if source == "dlc" and self._owned_games is None:
+            # The DLC source is built from the library, which the frontend
+            # sends a few seconds after start; building before that found
+            # nothing (Deck, 2026-12-06). set_owned starts the build.
+            decky.logger.info("refresh_playlist: DLC source waits for the library | clips=%d", len(self._playlist))
+            return self._playlist
         # foryou reshuffles wishlist + backlog every build, like random.
         is_random = source in ("random", *CLIENT_SOURCES)
         source_changed = source != self._playlist_source
@@ -510,17 +528,23 @@ class Plugin:
         except OSError as exc:
             decky.logger.warning("dlc cache save failed | err=%s games=%d", exc, len(self._dlc_cache))
 
-    async def set_owned(self, games: list[int], apps: list[int]) -> int:
-        """Store owned games and owned apps (DLC included) for the DLC source."""
-        clean_games = list(dict.fromkeys(int(a) for a in games if isinstance(a, int) and a > 0)) if isinstance(games, list) else []
-        clean_apps = list(dict.fromkeys(int(a) for a in apps if isinstance(a, int) and a > 0)) if isinstance(apps, list) else []
-        changed = clean_games != self._owned_games or clean_apps != self._owned_apps
-        self._owned_games, self._owned_apps = clean_games, clean_apps
+    async def set_owned(self, games: list[int], apps: list[int], played: list[int] | None = None) -> int:
+        """Store owned games, owned apps (DLC included) and played games (most played first) for the DLC source."""
+        def clean(values: Any) -> list[int]:
+            if not isinstance(values, list):
+                return []
+            return list(dict.fromkeys(int(a) for a in values if isinstance(a, int) and not isinstance(a, bool) and a > 0))
+
+        clean_games, clean_apps, clean_played = clean(games), clean(apps), clean(played)
+        changed = (
+            clean_games != self._owned_games or clean_apps != self._owned_apps or clean_played != self._played_games
+        )
+        self._owned_games, self._owned_apps, self._played_games = clean_games, clean_apps, clean_played
         settings = load_settings(self._settings_path)
         source = settings.get("source")
         decky.logger.info(
-            "set_owned | games=%d apps=%d changed=%s source=%s building=%s",
-            len(clean_games), len(clean_apps), changed, source, self._playlist_building,
+            "set_owned | games=%d apps=%d played=%d changed=%s source=%s building=%s",
+            len(clean_games), len(clean_apps), len(clean_played), changed, source, self._playlist_building,
         )
         if not changed:
             return len(clean_games)
@@ -600,6 +624,7 @@ class Plugin:
                 curl_json, mode, tags=tags, steamid=steamid, backlog=backlog, origins=origins,
                 wishlist=wishlist, owned_games=list(self._owned_games or []),
                 owned_apps=list(self._owned_apps), dlc_cache=self._dlc_cache,
+                played=list(self._played_games), prefer_played=bool(settings.get("dlcPreferPlayed", True)),
             ),
         )
         if mode == "dlc":

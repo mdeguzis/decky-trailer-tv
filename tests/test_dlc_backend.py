@@ -108,3 +108,51 @@ def test_preload_waits_for_the_library(tmp_path, monkeypatch):
     monkeypatch.setattr(plugin, "_get_candidates", no_candidates)
     asyncio.run(plugin._preload_sources(("dlc",)))
     assert plugin._preload_status["dlc"]["state"] == "waiting"
+
+
+def test_set_owned_keeps_the_played_order(tmp_path, monkeypatch):
+    _, plugin, calls = _plugin(tmp_path, monkeypatch)
+    asyncio.run(plugin.set_owned([1, 2, 3], [1, 2, 3], [3, 1, True, -2]))
+    assert plugin._played_games == [3, 1]
+    # A new played order alone is a change worth rebuilding for.
+    asyncio.run(plugin.set_owned([1, 2, 3], [1, 2, 3], [1, 3]))
+    assert calls == ["refresh", "refresh"]
+
+
+def test_prefer_played_reaches_the_dlc_lookups(tmp_path, monkeypatch):
+    main, plugin, _ = _plugin(tmp_path, monkeypatch)
+    plugin._owned_games, plugin._owned_apps, plugin._played_games = [1, 2], [1, 2], [2]
+    seen = {}
+
+    def fake_candidates(fetch_json, mode, **kw):
+        seen.update(kw)
+        return []
+
+    monkeypatch.setattr(main, "get_candidate_appids", fake_candidates)
+    asyncio.run(plugin._get_candidates("dlc", {"source": "dlc", "dlcPreferPlayed": True}))
+    assert seen["played"] == [2] and seen["prefer_played"] is True
+
+
+def test_toggling_prefer_played_rebuilds_only_the_dlc_playlist(tmp_path, monkeypatch):
+    _, plugin, calls = _plugin(tmp_path, monkeypatch)
+    asyncio.run(plugin.set_settings({"dlcPreferPlayed": False}))
+    assert calls == ["refresh"]
+
+
+def test_toggling_prefer_played_on_another_source_only_drops_the_dlc_preload(tmp_path, monkeypatch):
+    _, plugin, calls = _plugin(tmp_path, monkeypatch, source="popular")
+    plugin._preloaded["dlc"] = {"clips": []}
+    asyncio.run(plugin.set_settings({"dlcPreferPlayed": False}))
+    assert calls == [] and "dlc" not in plugin._preloaded
+
+
+def test_dlc_build_waits_for_the_library(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys.modules["decky"], "DECKY_PLUGIN_RUNTIME_DIR", str(tmp_path), raising=False)
+    import main
+
+    (tmp_path / "settings.json").write_text(json.dumps({"source": "dlc"}))
+    plugin = main.Plugin()
+    started = []
+    monkeypatch.setattr(plugin, "_get_candidates", lambda *a, **k: started.append(a))
+    assert asyncio.run(plugin.refresh_playlist()) == []
+    assert started == [] and plugin._playlist_building is False

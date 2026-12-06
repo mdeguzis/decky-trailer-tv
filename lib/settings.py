@@ -46,6 +46,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "showPlatforms": True,
     "skipOwnedGames": False,
     "dlcOnlyForOwned": True,  # DLC trailers only for games you own
+    "dlcPreferPlayed": True,  # the DLC source plays DLC for games you've played most first
     "skippedGames": [],  # [{appid, name}] banned with the player's stop-sign button, newest first  # content controls: no trailers for games already in your library  # Windows / Mac / SteamOS + Linux icons left of the rating
     "hotkeys": None,  # set to DEFAULT_HOTKEYS below; see clean_hotkeys
     "controlsPosition": "bottom-right",  # bottom-right | top-right | top-left
@@ -215,6 +216,7 @@ def load_settings(path: Path) -> dict[str, Any]:
     merged["showPlatforms"] = bool(merged["showPlatforms"])
     merged["skipOwnedGames"] = bool(merged["skipOwnedGames"])
     merged["dlcOnlyForOwned"] = bool(merged["dlcOnlyForOwned"])
+    merged["dlcPreferPlayed"] = bool(merged["dlcPreferPlayed"])
     merged["skippedGames"] = clean_skipped(merged["skippedGames"])
     merged["hotkeys"] = clean_hotkeys(merged["hotkeys"])
     merged["showReviewRating"] = bool(merged["showReviewRating"])
@@ -255,6 +257,7 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
     current["showPlatforms"] = bool(current["showPlatforms"])
     current["skipOwnedGames"] = bool(current["skipOwnedGames"])
     current["dlcOnlyForOwned"] = bool(current["dlcOnlyForOwned"])
+    current["dlcPreferPlayed"] = bool(current["dlcPreferPlayed"])
     current["skippedGames"] = clean_skipped(current["skippedGames"])
     current["hotkeys"] = clean_hotkeys(current["hotkeys"])
     current["showReviewRating"] = bool(current["showReviewRating"])

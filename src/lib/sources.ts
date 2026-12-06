@@ -80,14 +80,32 @@ export function ownedGamesFromApps(apps: Iterable<LibraryApp>): number[] {
 }
 
 /** Owned games from collectionStore; [] outside Game Mode. */
-export function readOwnedGames(): { appids: number[]; source: string } {
+export function readOwnedGames(): { appids: number[]; played: number[]; source: string } {
   const collection = (globalThis as any).collectionStore?.allAppsCollection;
+  let apps: LibraryApp[] | null = null;
+  let source = "none";
   if (collection && Array.isArray(collection.allApps)) {
-    return { appids: ownedGamesFromApps(collection.allApps), source: "collectionStore.allAppsCollection.allApps" };
+    apps = collection.allApps;
+    source = "collectionStore.allAppsCollection.allApps";
+  } else if (collection?.apps && Symbol.iterator in Object(collection.apps)) {
+    apps = Array.from(collection.apps.values ? collection.apps.values() : collection.apps) as LibraryApp[];
+    source = "collectionStore.allAppsCollection.apps";
   }
-  if (collection?.apps && Symbol.iterator in Object(collection.apps)) {
-    const apps = Array.from(collection.apps.values ? collection.apps.values() : collection.apps) as LibraryApp[];
-    return { appids: ownedGamesFromApps(apps), source: "collectionStore.allAppsCollection.apps" };
+  if (!apps) return { appids: [], played: [], source };
+  return { appids: ownedGamesFromApps(apps), played: playedGamesFromApps(apps), source };
+}
+
+/** Owned games you've played, most played first (for "DLC for games I've played first"). Pure, for tests. */
+export function playedGamesFromApps(apps: Iterable<LibraryApp>): number[] {
+  const rows: { id: number; minutes: number }[] = [];
+  const seen = new Set<number>();
+  for (const app of apps) {
+    const id = app?.appid;
+    const minutes = app?.minutes_playtime_forever;
+    if (typeof id !== "number" || id <= 0 || id >= SHORTCUT_APPID_MIN || app.app_type !== APP_TYPE_GAME) continue;
+    if (typeof minutes !== "number" || minutes <= 0 || seen.has(id)) continue;
+    seen.add(id);
+    rows.push({ id, minutes });
   }
-  return { appids: [], source: "none" };
+  return rows.sort((a, b) => b.minutes - a.minutes).map((r) => r.id);
 }

@@ -161,6 +161,12 @@ def test_dlc_only_for_owned_on_by_default_and_saved(tmp_path):
     assert load_settings(path)["dlcOnlyForOwned"] is False
 
 
+def test_dlc_prefer_played_on_by_default_and_saved(tmp_path):
+    path = tmp_path / "settings.json"
+    assert load_settings(path)["dlcPreferPlayed"] is True
+    assert save_settings(path, {"dlcPreferPlayed": 0})["dlcPreferPlayed"] is False
+
+
 def test_skipped_games_saved_and_cleaned(tmp_path):
     path = tmp_path / "settings.json"
     assert load_settings(path)["skippedGames"] == []

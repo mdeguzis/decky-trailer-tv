@@ -66,6 +66,8 @@ export interface Settings {
   muteNavSounds: boolean;
   /** Games banned with the player's stop-sign button, newest first. */
   skippedGames: import("./skipped").SkippedGame[];
+  /** Content: the DLC source plays DLC for games you've played most first. */
+  dlcPreferPlayed: boolean;
   /** Content: DLC trailers only for games you own. */
   dlcOnlyForOwned: boolean;
   /** Content controls: no trailers for games already in your library. */

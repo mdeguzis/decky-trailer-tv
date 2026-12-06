@@ -74,6 +74,8 @@ def get_candidate_appids(
     owned_apps: Iterable[int] = (),
     dlc_cache: dict[str, dict[str, Any]] | None = None,
     now: float | None = None,
+    played: Iterable[int] = (),
+    prefer_played: bool = False,
 ) -> list[int]:
     """Return ordered/shuffled candidate app IDs for the given source.
 
@@ -92,6 +94,7 @@ def get_candidate_appids(
         return dlc_appids(
             fetch_json, owned_games, owned_apps, dlc_cache if dlc_cache is not None else {},
             time.time() if now is None else now, origins=origins,
+            played=played, prefer_played=prefer_played,
         )
 
     if mode == "tags":
