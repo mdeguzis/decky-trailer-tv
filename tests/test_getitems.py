@@ -60,7 +60,7 @@ def test_parse_getitems_clip_blocks_adult_and_non_games():
     assert parse_getitems_clip(_item(descriptors=[3])) is None
     assert parse_getitems_clip(_item(rating="AO")) is None
     assert parse_getitems_clip(_item(rating="18")) is None
-    assert parse_getitems_clip(_item(type_=4)) is None  # not a game
+    assert parse_getitems_clip(_item(type_=6)) is None  # a video, not a game or DLC
     assert parse_getitems_clip({"appid": 5}) is None  # unknown id: no type
     assert parse_getitems_clip(_item(descriptors=[5], rating="m")) is not None  # general mature is fine
 
@@ -173,3 +173,23 @@ def test_parse_getitems_clip_carries_the_review_only_when_present():
     assert "review" not in parse_getitems_clip(item)
     item["reviews"] = _reviews(label="Mixed", count=50, percent=55)
     assert parse_getitems_clip(item)["review"] == {"label": "Mixed", "percent": 55, "count": 50}
+
+
+def test_dlc_plays_and_knows_its_base_game():
+    item = _item(appid=2138330, type_=4)
+    item["related_items"] = {"parent_appid": 1091500}
+    clip = parse_getitems_clip(item)
+    assert clip["appid"] == 2138330
+    assert clip["dlc"] is True and clip["parent_appid"] == 1091500
+
+
+def test_dlc_without_a_usable_parent_still_plays():
+    item = _item(appid=5, type_=4)
+    item["related_items"] = {"parent_appid": True}
+    clip = parse_getitems_clip(item)
+    assert clip["dlc"] is True and "parent_appid" not in clip
+
+
+def test_games_are_not_marked_dlc():
+    clip = parse_getitems_clip(_item())
+    assert "dlc" not in clip and "parent_appid" not in clip

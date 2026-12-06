@@ -4,7 +4,7 @@ const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock("@decky/ui", () => ({ Navigation: { Navigate: navigate } }));
 vi.mock("./backend", () => ({ logEvent: vi.fn() }));
 
-import { isInLibrary, openLibraryPage, withoutOwned } from "./library";
+import { isInLibrary, openLibraryPage, ownershipFor, withoutOwned } from "./library";
 
 afterEach(() => {
   delete (globalThis as any).collectionStore;
@@ -67,5 +67,22 @@ describe("isInLibrary fallbacks", () => {
       },
     };
     expect(isInLibrary(10)).toBeNull();
+  });
+});
+
+describe("ownershipFor (DLC)", () => {
+  const clips = [{ appid: 1091500 }, { appid: 2138330, dlc: true }, { appid: 99, dlc: true }];
+  const ownsGame = (id: number) => id === 1091500;
+  it("keeps DLC you don't own even when you own the game", () => {
+    const owns = ownershipFor(clips, new Set([1091500, 99]), ownsGame);
+    expect(owns(1091500)).toBe(true);
+    expect(owns(2138330)).toBe(false);
+    expect(owns(99)).toBe(true);
+    expect(withoutOwned(clips, true, owns).kept.map((c) => c.appid)).toEqual([2138330]);
+  });
+  it("treats DLC as unknown (kept) when the store list can't be read", () => {
+    const owns = ownershipFor(clips, null, ownsGame);
+    expect(owns(2138330)).toBeNull();
+    expect(withoutOwned(clips, true, owns).kept.map((c) => c.appid)).toEqual([2138330, 99]);
   });
 });

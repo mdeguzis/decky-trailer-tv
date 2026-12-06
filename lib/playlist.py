@@ -254,6 +254,11 @@ TRAILER_CDN = "https://video.akamai.steamstatic.com/store_trailers/"
 THUMB_CDN = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/"
 GETITEMS_BATCH = 100
 _GETITEMS_GAME_TYPE = 0
+# DLC plays too, so an expansion for a game you own still shows up with
+# "Skip games you own" on (2026-12-06). Verified on GetItems: Cyberpunk 2077:
+# Phantom Liberty is type 4 with related_items.parent_appid 1091500.
+_GETITEMS_DLC_TYPE = 4
+_PLAYABLE_TYPES = (_GETITEMS_GAME_TYPE, _GETITEMS_DLC_TYPE)
 
 
 def getitems_url(appids: Iterable[int]) -> str:
@@ -282,11 +287,12 @@ def getitems_url(appids: Iterable[int]) -> str:
 def parse_getitems_clip(item: dict[str, Any], policy: ContentPolicy = DEFAULT_POLICY) -> dict[str, Any] | None:
     """One GetItems store_item to a clip {appid, name, hls_url, thumbnail}, or None.
 
-    Same rules as parse_trailer: games only, never adult content, HLS only.
+    Same rules as parse_trailer: games and DLC only, never adult content, HLS only.
+    A DLC clip carries "dlc": True and its base game's "parent_appid".
     Prefers a trailer Steam marks all_ages, then the first with an HLS stream.
     """
     appid = item.get("appid")
-    if not isinstance(appid, int) or item.get("type") != _GETITEMS_GAME_TYPE:
+    if not isinstance(appid, int) or item.get("type") not in _PLAYABLE_TYPES:
         return None
     reason = blocked_reason_item(item, policy)
     if reason:
@@ -322,6 +328,11 @@ def parse_getitems_clip(item: dict[str, Any], policy: ContentPolicy = DEFAULT_PO
     platforms = parse_platforms(item)
     if platforms:
         clip["platforms"] = platforms
+    if item.get("type") == _GETITEMS_DLC_TYPE:
+        clip["dlc"] = True
+        parent = (item.get("related_items") or {}).get("parent_appid")
+        if isinstance(parent, int) and not isinstance(parent, bool) and parent > 0:
+            clip["parent_appid"] = parent
     return clip
 
 

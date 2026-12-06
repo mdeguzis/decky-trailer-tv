@@ -9,6 +9,10 @@ handles its own display. The plugin just keeps playing trailers until you press 
 The [user guide](https://github.com/mdeguzis/decky-trailer-tv/wiki/User-Guide) on the wiki walks
 through the player, the controls and every setting, with screenshots.
 
+![A trailer playing: the game title with a library icon, platform icons and the review rating in the corner](docs/images/playing.png)
+
+![The control bar: previous, pause, next, time code, progress, volume, skip, Store and library](docs/images/controls.png)
+
 ## Features
 
 - Plays real game trailers from the Steam store when your Deck or PC sits idle, instead of a blank screen
@@ -73,7 +77,9 @@ also skips games the community tagged Sexual Content, Nudity or Hentai, and keep
 tags out of the tag picker. Family-friendly hides everything, skips games rated ESRB M or
 AO and PEGI 16 or 18, and only plays trailers Steam marks as suitable for all ages.
 "Skip games you own" (off by default) leaves out trailers for games already in your
-library; with the For you source that leaves your wishlist.
+library; with the For you source that leaves your wishlist. DLC is checked on its own,
+so an expansion you don't have yet still plays for a game you own. DLC trailers carry a
+small green DLC tag next to the rating.
 
 ## Steam's own screensaver
 
