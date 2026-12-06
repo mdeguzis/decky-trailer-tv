@@ -271,7 +271,7 @@ THUMB_CDN = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/
 GETITEMS_BATCH = 100
 _GETITEMS_GAME_TYPE = 0
 # DLC plays too, so an expansion for a game you own still shows up with
-# "Skip games you own" on (2026-12-06). Verified on GetItems: Cyberpunk 2077:
+# "Skip games I already own" on (2026-12-06). Verified on GetItems: Cyberpunk 2077:
 # Phantom Liberty is type 4 with related_items.parent_appid 1091500.
 _GETITEMS_DLC_TYPE = 4
 _PLAYABLE_TYPES = (_GETITEMS_GAME_TYPE, _GETITEMS_DLC_TYPE)
