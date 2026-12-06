@@ -6,6 +6,9 @@ it plays random game trailers from the Steam store instead of showing a blank sc
 Designed for living-room or docked game mode. If your Deck is plugged into a TV, the TV
 handles its own display. The plugin just keeps playing trailers until you press a button.
 
+The [user guide](https://github.com/mdeguzis/decky-trailer-tv/wiki/User-Guide) on the wiki walks
+through the player, the controls and every setting, with screenshots.
+
 ## Features
 
 - Plays real game trailers from the Steam store when your Deck or PC sits idle, instead of a blank screen
