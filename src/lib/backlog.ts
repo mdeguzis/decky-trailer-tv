@@ -2,9 +2,10 @@
 // (owned games played under an hour) for For you, and the wishlist for For you
 // and Wishlist. The backend keeps both in memory for this session's builds.
 
-import { getSettings, logEvent, setBacklog, setSettings, setWishlist } from "./backend";
+import { getSettings, logEvent, setBacklog, setOwned, setSettings, setWishlist } from "./backend";
 import { readSteamExcludedDescriptors } from "./contentControls";
-import { readBacklog } from "./sources";
+import { readBacklog, readOwnedGames } from "./sources";
+import { getStoreOwnedApps } from "./wishlist";
 
 export async function sendBacklog(reason: string): Promise<void> {
   const { appids, libraryCount, source } = readBacklog();
@@ -67,7 +68,35 @@ export async function importSteamContentPrefs(reason: string): Promise<void> {
   logEvent("INFO", "content controls: copied from Steam on first run", { reason, blocked });
 }
 
-/** Both, for For you / Wishlist and for the preload. */
+/**
+ * For the DLC source: the owned games (Steam's library) and every owned
+ * app (the store's rgOwnedApps, which includes DLC, so DLC you already have
+ * is left out). Not sent when the store can't be read: without the owned
+ * apps the playlist would fill with DLC you already have.
+ */
+export async function sendOwned(reason: string): Promise<void> {
+  const { appids: libraryGames, source } = readOwnedGames();
+  const apps = await getStoreOwnedApps();
+  if (!apps) {
+    logEvent("WARNING", "owned apps unreadable; the DLC source waits", { reason, games: libraryGames.length, source });
+    return;
+  }
+  // Steam's library collection also lists games you don't own (755 there vs
+  // about 147 owned on the Deck, 2026-12-06), so only those the store says
+  // you own count; otherwise the DLC source showed DLC for games you don't have.
+  const games = libraryGames.filter((g) => apps.has(g));
+  try {
+    const stored = await setOwned(games, [...apps]);
+    logEvent(games.length ? "INFO" : "WARNING", "owned games sent", {
+      reason, games: stored, libraryGames: libraryGames.length, ownedApps: apps.size, source,
+      appsSource: "store dynamicstore/userdata rgOwnedApps",
+    });
+  } catch (e) {
+    logEvent("WARNING", "owned games send failed", { reason, error: String(e), games: games.length });
+  }
+}
+
+/** Everything client-side the sources need, for them and for the preload. */
 export async function sendClientData(reason: string): Promise<void> {
-  await Promise.all([sendBacklog(reason), sendWishlist(reason)]);
+  await Promise.all([sendBacklog(reason), sendWishlist(reason), sendOwned(reason)]);
 }

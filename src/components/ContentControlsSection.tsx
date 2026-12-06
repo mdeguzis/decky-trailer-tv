@@ -129,6 +129,14 @@ export function ContentControlsSection() {
           onChange={(v) => void update({ skipOwnedGames: v })}
         />
       </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Only DLC for games I own"
+          description="DLC trailers play only when you own the game they're for. Turn off to see DLC for any game."
+          checked={settings.dlcOnlyForOwned !== false}
+          onChange={(v) => void update({ dlcOnlyForOwned: v })}
+        />
+      </PanelSectionRow>
     </PanelSection>
   );
 }

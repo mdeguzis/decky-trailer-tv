@@ -10,6 +10,7 @@ export const getPopularTags = callable<[], SteamTag[]>("get_popular_tags");
 export const setBacklog = callable<[appids: number[]], number>("set_backlog");
 /** The wishlist read from the logged-in store data (works when it is private). */
 export const setWishlist = callable<[appids: number[]], number>("set_wishlist");
+export const setOwned = callable<[games: number[], apps: number[]], number>("set_owned");
 
 export interface PlaylistInfo {
   source: string;

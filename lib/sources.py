@@ -216,3 +216,80 @@ def foryou_appids(
     if origins is not None:
         origins[-1] = f"{len(wish)},{len(owned)}"
     return out
+
+
+# The DLC source: DLC you don't own yet for games you do. The frontend
+# sends the owned games (Steam's library) and every owned app, DLC included
+# (the store's rgOwnedApps). A game's DLC list comes from the store's
+# appdetails ("dlc", verified 2026-12-06: Isaac: Rebirth 250900 lists five,
+# Afterbirth 401920 among them); GetItems has no such list and
+# IStoreBrowseService/GetDLCForApps needs a signed-in token. appdetails is
+# rate limited, so lists are cached per game for DLC_CACHE_TTL_SECONDS and a
+# build looks up at most DLC_LOOKUPS_PER_BUILD games it hasn't cached.
+APPDETAILS_DLC_URL = "https://store.steampowered.com/api/appdetails?appids={appid}&filters=basic&cc=us&l=english"
+DLC_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60
+DLC_LOOKUPS_PER_BUILD = 40
+
+
+def parse_dlc_list(data: Any, appid: int) -> list[int]:
+    """DLC app ids from an appdetails reply; [] for a game with no DLC."""
+    entry = data.get(str(appid)) if isinstance(data, dict) else None
+    if not isinstance(entry, dict) or not entry.get("success"):
+        raise ValueError(f"appdetails gave nothing for {appid}")
+    dlc = (entry.get("data") or {}).get("dlc") or []
+    return [d for d in dlc if isinstance(d, int) and not isinstance(d, bool) and d > 0]
+
+
+def dlc_appids(
+    fetch_json: FetchJson,
+    owned_games: Iterable[int],
+    owned_apps: Iterable[int],
+    cache: dict[str, dict[str, Any]],
+    now: float,
+    rng: random.Random | None = None,
+    origins: dict[int, str] | None = None,
+    max_lookups: int = DLC_LOOKUPS_PER_BUILD,
+) -> list[int]:
+    """DLC you don't own for games you do, shuffled.
+
+    ``cache`` maps str(game appid) -> {"at", "dlc"} and is updated in place
+    (the caller saves it). A failed lookup is logged and skipped, and the
+    build logs how many failed, so a store outage shows up as a short
+    playlist plus a warning rather than silently.
+    """
+    rng = rng or random.Random()
+    games = [int(g) for g in dict.fromkeys(owned_games) if isinstance(g, int) and g > 0]
+    have = {int(a) for a in owned_apps if isinstance(a, int)}
+    rng.shuffle(games)
+    out: list[int] = []
+    seen: set[int] = set()
+    lookups = failed = cached = 0
+    for game in games:
+        entry = cache.get(str(game))
+        if isinstance(entry, dict) and now - float(entry.get("at", 0)) < DLC_CACHE_TTL_SECONDS:
+            dlc = [d for d in entry.get("dlc") or [] if isinstance(d, int)]
+            cached += 1
+        elif lookups < max_lookups:
+            lookups += 1
+            try:
+                dlc = parse_dlc_list(fetch_json(APPDETAILS_DLC_URL.format(appid=game)), game)
+            except Exception as exc:  # noqa: BLE001 - one game's failure must not end the build
+                failed += 1
+                logger.info("dlc_appids: lookup failed | game=%d err=%s", game, exc)
+                continue
+            cache[str(game)] = {"at": now, "dlc": dlc}
+        else:
+            continue
+        for d in dlc:
+            if d not in have and d not in seen:
+                seen.add(d)
+                out.append(d)
+                if origins is not None:
+                    origins[d] = f"dlc:{game}"
+    rng.shuffle(out)
+    log = logger.warning if failed and failed == lookups and not cached else logger.info
+    log(
+        "dlc_appids: done | games=%d cached=%d looked_up=%d failed=%d dlc_not_owned=%d",
+        len(games), cached, lookups, failed, len(out),
+    )
+    return out

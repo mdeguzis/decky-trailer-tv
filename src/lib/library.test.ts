@@ -4,7 +4,7 @@ const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock("@decky/ui", () => ({ Navigation: { Navigate: navigate } }));
 vi.mock("./backend", () => ({ logEvent: vi.fn() }));
 
-import { isInLibrary, openLibraryPage, ownershipFor, withoutOwned } from "./library";
+import { isInLibrary, openLibraryPage, ownershipFor, withoutDlcForUnowned, withoutOwned } from "./library";
 
 afterEach(() => {
   delete (globalThis as any).collectionStore;
@@ -84,5 +84,22 @@ describe("ownershipFor (DLC)", () => {
     const owns = ownershipFor(clips, null, ownsGame);
     expect(owns(2138330)).toBeNull();
     expect(withoutOwned(clips, true, owns).kept.map((c) => c.appid)).toEqual([2138330, 99]);
+  });
+});
+
+describe("withoutDlcForUnowned", () => {
+  const clips = [
+    { appid: 1 },
+    { appid: 2, dlc: true, parent_appid: 100 },
+    { appid: 3, dlc: true, parent_appid: 200 },
+    { appid: 4, dlc: true },
+    { appid: 5, dlc: true, parent_appid: 300 },
+  ];
+  const ownsGame = (id: number) => (id === 100 ? true : id === 200 ? false : null);
+  it("keeps games and DLC for games you own, drops DLC for games you don't", () => {
+    expect(withoutDlcForUnowned(clips, true, ownsGame).map((c) => c.appid)).toEqual([1, 2, 4, 5]);
+  });
+  it("does nothing when off", () => {
+    expect(withoutDlcForUnowned(clips, false, ownsGame)).toBe(clips);
   });
 });
