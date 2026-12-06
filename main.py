@@ -23,6 +23,7 @@ if _PLUGIN_DIR not in sys.path:
 import decky  # type: ignore[import-untyped]  # pylint: disable=import-error
 from lib.backlight import read_backlight
 from lib.http_client import curl_json
+from lib.played_history import add_played, load_history, save_history
 from lib.playlist import GETITEMS_BATCH, fetch_clips_batch, get_candidate_appids
 from lib.plugin_logging import get_log_contents as _get_log_contents, log_frontend_event
 from lib.plugin_updater import (
@@ -137,7 +138,9 @@ class Plugin:
         self._update_status: dict[str, Any] = _updater_make_status()
         self._update_lock = threading.Lock()
         self._update_cancel = threading.Event()
-        self._played_history: list[dict[str, Any]] = []
+        # Trailer History, kept across restarts (lib/played_history.py).
+        self._history_path = runtime / "played_history.json"
+        self._played_history: list[dict[str, Any]] = load_history(self._history_path)
         # Owned games with little playtime, sent by the frontend for "foryou".
         self._backlog: list[int] = []
         # The wishlist as read by the frontend (logged-in store data, works for
@@ -617,10 +620,12 @@ class Plugin:
                 await self.refresh_playlist()
 
     async def record_played_clip(self, appid: int, name: str) -> None:
-        """Record a clip as played; keeps most recent at index 0, no duplicates."""
-        self._played_history = [e for e in self._played_history if e["appid"] != appid]
-        self._played_history.insert(0, {"appid": appid, "name": name})
-        self._played_history = self._played_history[:100]
+        """Record a clip as played: newest first, no repeats, saved to disk, capped at HISTORY_MAX."""
+        self._played_history = add_played(self._played_history, appid, name)
+        try:
+            save_history(self._history_path, self._played_history)
+        except OSError as exc:
+            decky.logger.warning("record_played_clip: saving history failed | appid=%d err=%s", appid, exc)
         self._bump_usage(str(load_settings(self._settings_path).get("source", "popular")))
         decky.logger.debug("record_played_clip | appid=%d name=%s total=%d", appid, name, len(self._played_history))
 

@@ -92,8 +92,7 @@ const HOTKEY_FLASH_MS = 900;
 const INPUT_TRACE_LIMIT = 20;
 const HOTKEY_FLASH_CSS =
   "@keyframes ttv-flash { 0% { opacity: 0; transform: scale(0.85); } 15% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }";
-type HotkeyIcon =
-  | "prev" | "next" | "rewind" | "forward" | "pause" | "play" | "muted" | "unmuted" | "wishlist" | "unwishlist";
+type HotkeyIcon = "prev" | "next" | "rewind" | "forward" | "pause" | "play" | "muted" | "unmuted";
 
 const UINPUT_NUDGE_MS = 5000;
 
@@ -1322,17 +1321,19 @@ export function TrailerPlayer() {
       // not trigger its own reveal; the shortcut reveals below.
       quietInputAtRef.current = Date.now();
       logEvent("INFO", "player shortcut", { button: button, action, appid: current?.appid });
-      const icon: HotkeyIcon =
-        action === "pause"
-          ? videoRef.current?.paused ? "play" : "pause"
-          : action === "mute"
-            ? mutedRef.current ? "unmuted" : "muted"
-            : action === "wishlist" && wishlisted === true
-              ? "unwishlist"
+      // The wishlist hotkey has no flash: its note in the bottom right corner
+      // already says what happened (2026-12-06).
+      if (action !== "wishlist") {
+        const icon: HotkeyIcon =
+          action === "pause"
+            ? videoRef.current?.paused ? "play" : "pause"
+            : action === "mute"
+              ? mutedRef.current ? "unmuted" : "muted"
               : action;
-      setHotkeyFlash({ icon, key: Date.now() });
-      window.clearTimeout(hotkeyFlashTimerRef.current);
-      hotkeyFlashTimerRef.current = window.setTimeout(() => setHotkeyFlash(null), HOTKEY_FLASH_MS);
+        setHotkeyFlash({ icon, key: Date.now() });
+        window.clearTimeout(hotkeyFlashTimerRef.current);
+        hotkeyFlashTimerRef.current = window.setTimeout(() => setHotkeyFlash(null), HOTKEY_FLASH_MS);
+      }
       const pausing = action === "pause" && !videoRef.current?.paused;
       if (action === "pause") togglePause();
       else if (action === "mute") toggleMute(`hotkey ${buttonLabel(hotkeys.mute)}`);
@@ -1902,8 +1903,6 @@ export function TrailerPlayer() {
           {hotkeyFlash.icon === "pause" && <FaPause />}
           {hotkeyFlash.icon === "play" && <FaPlay />}
           {hotkeyFlash.icon === "unmuted" && <FaVolumeUp />}
-          {hotkeyFlash.icon === "wishlist" && <FaBookmark />}
-          {hotkeyFlash.icon === "unwishlist" && <FaRegBookmark />}
           {hotkeyFlash.icon === "muted" && (
             // A speaker under a "no" sign: a circle with a line through it.
             <span style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", width: 48, height: 48 }}>
