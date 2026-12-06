@@ -75,7 +75,7 @@ export async function importSteamContentPrefs(reason: string): Promise<void> {
  * apps the playlist would fill with DLC you already have.
  */
 export async function sendOwned(reason: string): Promise<void> {
-  const { appids: libraryGames, source } = readOwnedGames();
+  const { appids: libraryGames, played: libraryPlayed, source } = readOwnedGames();
   const apps = await getStoreOwnedApps();
   if (!apps) {
     logEvent("WARNING", "owned apps unreadable; the DLC source waits", { reason, games: libraryGames.length, source });
@@ -85,10 +85,12 @@ export async function sendOwned(reason: string): Promise<void> {
   // about 147 owned on the Deck, 2026-12-06), so only those the store says
   // you own count; otherwise the DLC source showed DLC for games you don't have.
   const games = libraryGames.filter((g) => apps.has(g));
+  // Most played first, for "DLC for games I've played first".
+  const played = libraryPlayed.filter((g) => apps.has(g));
   try {
-    const stored = await setOwned(games, [...apps]);
+    const stored = await setOwned(games, [...apps], played);
     logEvent(games.length ? "INFO" : "WARNING", "owned games sent", {
-      reason, games: stored, libraryGames: libraryGames.length, ownedApps: apps.size, source,
+      reason, games: stored, libraryGames: libraryGames.length, played: played.length, ownedApps: apps.size, source,
       appsSource: "store dynamicstore/userdata rgOwnedApps",
     });
   } catch (e) {

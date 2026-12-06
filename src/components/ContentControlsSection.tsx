@@ -137,6 +137,14 @@ export function ContentControlsSection() {
           onChange={(v) => void update({ dlcOnlyForOwned: v })}
         />
       </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="DLC for games I've played first"
+          description="The DLC source plays DLC for the games you've spent the most time in first, and looks those up first."
+          checked={settings.dlcPreferPlayed !== false}
+          onChange={(v) => void update({ dlcPreferPlayed: v })}
+        />
+      </PanelSectionRow>
     </PanelSection>
   );
 }

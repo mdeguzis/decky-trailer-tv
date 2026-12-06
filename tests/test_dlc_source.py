@@ -68,3 +68,33 @@ def test_ignores_junk_ids_and_repeats():
     fetch = lambda url: _details(int(url.split("appids=")[1].split("&")[0]), [9])
     out = dlc_appids(fetch, [1, 1, 0, "x", 2], [], {}, now=1.0)
     assert out == [9]
+
+
+def test_played_games_first_when_preferred():
+    lists = {1: [11, 12], 2: [21], 3: [31]}
+    fetch = lambda url: _details(int(url.split("appids=")[1].split("&")[0]),
+                                 lists[int(url.split("appids=")[1].split("&")[0])])
+    out = dlc_appids(fetch, [1, 2, 3], [], {}, now=1.0, rng=random.Random(3),
+                     played=[3, 2], prefer_played=True)
+    # Game 3's DLC, then game 2's (played, most played first, as a group), then the rest.
+    assert set(out[:2]) == {31, 21} and set(out[2:]) == {11, 12}
+
+
+def test_played_games_are_looked_up_first():
+    calls = []
+    fetch = lambda url: calls.append(int(url.split("appids=")[1].split("&")[0])) or _details(calls[-1], [])
+    dlc_appids(fetch, list(range(1, 51)), [], {}, now=1.0, max_lookups=3, played=[40, 41, 42], prefer_played=True)
+    assert calls == [40, 41, 42]
+
+
+def test_played_list_ignored_when_not_preferred():
+    calls = []
+    fetch = lambda url: calls.append(int(url.split("appids=")[1].split("&")[0])) or _details(calls[-1], [])
+    dlc_appids(fetch, list(range(1, 51)), [], {}, now=1.0, max_lookups=3, rng=random.Random(9),
+               played=[40, 41, 42], prefer_played=False)
+    assert calls != [40, 41, 42]
+
+
+def test_played_games_you_dont_own_are_skipped():
+    fetch = lambda url: _details(int(url.split("appids=")[1].split("&")[0]), [99])
+    assert dlc_appids(fetch, [1], [], {}, now=1.0, played=[5, 1], prefer_played=True) == [99]

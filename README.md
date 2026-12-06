@@ -79,7 +79,9 @@ AO and PEGI 16 or 18, and only plays trailers Steam marks as suitable for all ag
 "Skip games you own" (off by default) leaves out trailers for games already in your
 library; with the For you source that leaves your wishlist. DLC is checked on its own,
 so an expansion you don't have yet still plays for a game you own. "Only DLC for games I
-own" (on by default) skips DLC for games you don't have, from any source. DLC trailers carry a
+own" (on by default) skips DLC for games you don't have, from any source, and "DLC for games
+I've played first" (on by default) has the DLC source start with the games you've spent the
+most time in. DLC trailers carry a
 small green DLC tag next to the rating.
 
 ![A DLC trailer: The Binding of Isaac: Afterbirth with the green DLC tag next to the rating](docs/images/dlc.png)

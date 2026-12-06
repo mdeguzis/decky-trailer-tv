@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BACKLOG_MAX_MINUTES, CLIENT_SOURCES, SOURCE_OPTIONS, backlogFromApps, ownedGamesFromApps, readOwnedGames } from "./sources";
+import { BACKLOG_MAX_MINUTES, CLIENT_SOURCES, SOURCE_OPTIONS, backlogFromApps, ownedGamesFromApps, playedGamesFromApps, readOwnedGames } from "./sources";
 
 describe("backlogFromApps", () => {
   it("keeps owned games played under an hour", () => {
@@ -56,11 +56,11 @@ describe("readOwnedGames", () => {
   it("reads collectionStore, either shape, and is empty outside Game Mode", () => {
     const g = globalThis as any;
     g.collectionStore = { allAppsCollection: { allApps: [{ appid: 5, app_type: 1 }] } };
-    expect(readOwnedGames()).toEqual({ appids: [5], source: "collectionStore.allAppsCollection.allApps" });
+    expect(readOwnedGames()).toEqual({ appids: [5], played: [], source: "collectionStore.allAppsCollection.allApps" });
     g.collectionStore = { allAppsCollection: { apps: new Map([[6, { appid: 6, app_type: 1 }]]) } };
     expect(readOwnedGames().appids).toEqual([6]);
     delete g.collectionStore;
-    expect(readOwnedGames()).toEqual({ appids: [], source: "none" });
+    expect(readOwnedGames()).toEqual({ appids: [], played: [], source: "none" });
   });
 });
 
@@ -68,5 +68,21 @@ describe("DLC source", () => {
   it("is offered and needs client data", () => {
     expect(SOURCE_OPTIONS.map((o) => o.data)).toContain("dlc");
     expect(CLIENT_SOURCES).toContain("dlc");
+  });
+});
+
+describe("playedGamesFromApps", () => {
+  it("lists played games, most played first, and skips the unplayed", () => {
+    expect(
+      playedGamesFromApps([
+        { appid: 1, app_type: 1, minutes_playtime_forever: 10 },
+        { appid: 2, app_type: 1, minutes_playtime_forever: 500 },
+        { appid: 3, app_type: 1, minutes_playtime_forever: 0 },
+        { appid: 4, app_type: 1 },
+        { appid: 5, app_type: 4, minutes_playtime_forever: 900 }, // tool
+        { appid: 2, app_type: 1, minutes_playtime_forever: 500 },
+        { appid: 0x80000002, app_type: 1, minutes_playtime_forever: 99 },
+      ]),
+    ).toEqual([2, 1]);
   });
 });
