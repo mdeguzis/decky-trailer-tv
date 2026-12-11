@@ -22,7 +22,7 @@ if _PLUGIN_DIR not in sys.path:
 
 import decky  # type: ignore[import-untyped]  # pylint: disable=import-error
 from lib.backlight import read_backlight
-from lib.http_client import curl_json
+from lib.http_client import curl_json, curl_text
 from lib.played_history import add_played, load_history, save_history
 from lib.playlist import GETITEMS_BATCH, fetch_clips_batch, get_candidate_appids
 from lib.plugin_logging import get_log_contents as _get_log_contents, log_frontend_event
@@ -49,7 +49,13 @@ APPID_CACHE_TTL_SECONDS = 6 * 60 * 60
 # Soft preload: at startup, one small GetItems batch per source so switching
 # sources plays within a second. Sources run one after another with a gap so it
 # stays out of the way of the real build.
-PRELOAD_SOURCES = ("latest", "popular", "trending", "random", "tags", "foryou", "wishlist", "dlc")
+PRELOAD_SOURCES = (
+    "latest", "popular", "trending", "random", "tags", "foryou", "wishlist", "dlc",
+    "wishlisted", "gameawards", "sales",
+)
+# Rebuilt from scratch every time instead of from the appid cache: "sales"
+# moves on to the next featured sale each build.
+ROTATING_SOURCES = ("sales",)
 # Sources built from this session's client data (backlog / wishlist): never
 # served from the disk appid cache, and reshuffled every build.
 CLIENT_SOURCES = ("foryou", "wishlist", "dlc")
@@ -156,6 +162,9 @@ class Plugin:
         self._played_games: list[int] = []
         self._dlc_cache_path = runtime / "dlc_cache.json"
         self._dlc_cache: dict[str, dict[str, Any]] = self._load_dlc_cache()
+        # "Steam sales": which featured sale the last build used.
+        self._sale_state_path = runtime / "sale_state.json"
+        self._sale_state: dict[str, Any] = self._load_sale_state()
         # Set when the backlog lands mid-build for "foryou": rebuild once it ends.
         self._rebuild_pending = False
         self._tags_cache: list[dict[str, Any]] = []
@@ -291,7 +300,7 @@ class Plugin:
             decky.logger.info("refresh_playlist: DLC source waits for the library | clips=%d", len(self._playlist))
             return self._playlist
         # foryou reshuffles wishlist + backlog every build, like random.
-        is_random = source in ("random", *CLIENT_SOURCES)
+        is_random = source in ("random", *CLIENT_SOURCES, *ROTATING_SOURCES)
         source_changed = source != self._playlist_source
         full_rebuild = is_random or source_changed
 
@@ -510,6 +519,22 @@ class Plugin:
             asyncio.create_task(self._preload_sources(CLIENT_SOURCES))
         return len(clean)
 
+    def _load_sale_state(self) -> dict[str, Any]:
+        try:
+            data = json.loads(self._sale_state_path.read_text())
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError) as exc:
+            decky.logger.warning("sale state unreadable, starting over | err=%s", exc)
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _save_sale_state(self) -> None:
+        try:
+            self._sale_state_path.write_text(json.dumps(self._sale_state))
+        except OSError as exc:
+            decky.logger.warning("sale state save failed | err=%s state=%s", exc, self._sale_state)
+
     def _load_dlc_cache(self) -> dict[str, dict[str, Any]]:
         try:
             data = json.loads(self._dlc_cache_path.read_text())
@@ -604,7 +629,7 @@ class Plugin:
         """
         loop = asyncio.get_running_loop()
         mode = str(settings.get("source", "popular"))
-        appids = None if mode in CLIENT_SOURCES else self._load_appid_cache(source)
+        appids = None if mode in CLIENT_SOURCES or mode in ROTATING_SOURCES else self._load_appid_cache(source)
         if appids is not None:
             decky.logger.info("candidates: using cached appids | source=%s count=%d", source, len(appids))
             return appids, dict(self._cached_origins), {}, True
@@ -625,8 +650,11 @@ class Plugin:
                 wishlist=wishlist, owned_games=list(self._owned_games or []),
                 owned_apps=list(self._owned_apps), dlc_cache=self._dlc_cache,
                 played=list(self._played_games), prefer_played=bool(settings.get("dlcPreferPlayed", True)),
+                fetch_text=curl_text, sale_state=self._sale_state,
             ),
         )
+        if mode == "sales":
+            self._save_sale_state()
         if mode == "dlc":
             self._save_dlc_cache()
         raw_counts = origins.pop(-1, None)
@@ -634,7 +662,7 @@ class Plugin:
         if raw_counts:
             wish, owned = (int(x) for x in raw_counts.split(","))
             counts = {"wishlist": wish, "backlog": owned}
-        if mode not in CLIENT_SOURCES:
+        if mode not in CLIENT_SOURCES and mode not in ROTATING_SOURCES:
             self._save_appid_cache(source, appids, origins)
         return appids, origins, counts, False
 

@@ -1,4 +1,6 @@
-export type TrailerSource = "latest" | "popular" | "trending" | "random" | "tags" | "foryou" | "wishlist" | "dlc";
+export type TrailerSource =
+  | "latest" | "popular" | "trending" | "random" | "tags" | "foryou" | "wishlist" | "dlc"
+  | "wishlisted" | "gameawards" | "sales";
 
 export type UpdateChannel = "release" | "pre-release" | "developer";
 
@@ -12,7 +14,7 @@ export interface TrailerClip {
   thumbnail: string | null;
   /** Steam's overall user review summary; absent with no reviews or on older cached clips. */
   review?: { label: string; percent: number | null; count: number };
-  /** Why it is in the playlist: "tag:<id>", "wishlist" or "backlog". */
+  /** Why it is in the playlist: "tag:<id>", "wishlist", "backlog", "dlc:<game>", "wishlisted", "event:<slug>" or "sale:<slug>". */
   origin?: string;
   /** A DLC trailer (GetItems type 4); its base game is parent_appid. */
   dlc?: boolean;

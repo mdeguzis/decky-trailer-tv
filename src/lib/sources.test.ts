@@ -64,6 +64,14 @@ describe("readOwnedGames", () => {
   });
 });
 
+describe("store page sources", () => {
+  it("offers Most wishlisted, The Game Awards and Steam sales", () => {
+    const ids = SOURCE_OPTIONS.map((o) => o.data);
+    expect(ids).toEqual(expect.arrayContaining(["wishlisted", "gameawards", "sales"]));
+    expect(CLIENT_SOURCES).not.toContain("sales");
+  });
+});
+
 describe("DLC source", () => {
   it("is offered and needs client data", () => {
     expect(SOURCE_OPTIONS.map((o) => o.data)).toContain("dlc");

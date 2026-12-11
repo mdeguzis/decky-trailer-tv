@@ -12,6 +12,9 @@ export const SOURCE_OPTIONS: { data: TrailerSource; label: string }[] = [
   { data: "foryou", label: "For you" },
   { data: "wishlist", label: "Wishlist" },
   { data: "dlc", label: "DLC" },
+  { data: "wishlisted", label: "Most wishlisted" },
+  { data: "gameawards", label: "The Game Awards" },
+  { data: "sales", label: "Steam sales" },
 ];
 
 /** Sources built from client data (library backlog, wishlist) the frontend sends. */
