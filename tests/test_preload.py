@@ -27,8 +27,8 @@ def test_preload_covers_each_source_except_the_playing_one(tmp_path, monkeypatch
     main, plugin, asked = _plugin(tmp_path, monkeypatch, {"source": "popular", "tags": [5]})
     plugin._playlist_source = "popular"
     asyncio.run(plugin._preload_sources(main.PRELOAD_SOURCES))
-    # foryou skipped: no backlog yet; popular skipped: already playing.
-    assert asked == ["latest", "trending", "random", "tags-5"]
+    # foryou and dlc wait for client data; popular skipped: already playing.
+    assert asked == ["latest", "trending", "random", "tags-5", "wishlisted", "gameawards", "sales"]
     assert plugin._preloaded["tags-5"]["clips"][0] == {"appid": 1, "name": "1", "origin": "tag:5"}
 
 

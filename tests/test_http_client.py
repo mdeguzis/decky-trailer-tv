@@ -6,7 +6,7 @@ from unittest import mock
 
 import pytest
 
-from lib.http_client import HttpError, curl_json
+from lib.http_client import HttpError, curl_json, curl_text
 
 
 def _completed(stdout: str = "", stderr: str = "", returncode: int = 0):
@@ -50,3 +50,16 @@ def test_curl_json_bad_json_on_200_raises_runtimeerror():
         with pytest.raises(RuntimeError) as ei:
             curl_json("https://example/api")
     assert "Invalid JSON" in str(ei.value)
+
+
+def test_curl_text_returns_the_html_body():
+    out = "<html>\n<title>Sale</title>\n</html>\n200"
+    with mock.patch("subprocess.run", return_value=_completed(stdout=out)):
+        assert curl_text("https://store.example/sale/x") == "<html>\n<title>Sale</title>\n</html>"
+
+
+def test_curl_text_raises_on_http_errors():
+    with mock.patch("subprocess.run", return_value=_completed(stdout="gone\n410")):
+        with pytest.raises(HttpError) as ei:
+            curl_text("https://store.example/sale/old")
+    assert ei.value.status == 410

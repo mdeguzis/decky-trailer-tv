@@ -41,7 +41,38 @@ def curl_json(
     headers: list[str] | None = None,
     timeout: int = 25,
 ) -> dict[str, Any] | list[Any]:
-    """Fetch and parse JSON from a URL by shelling out to curl.
+    """Fetch and parse JSON from a URL (see curl_text for the fetch itself)."""
+    body, status = _curl_body(url, headers=headers, timeout=timeout, caller="curl_json")
+    try:
+        return json.loads(body)  # type: ignore[no-any-return]
+    except json.JSONDecodeError as exc:
+        snippet = body.strip().replace("\n", " ")[:200]
+        decky.logger.error(
+            "curl_json: invalid JSON | url=%s status=%d err=%s body=%s",
+            url, status, exc, snippet or "(empty)",
+        )
+        raise RuntimeError(f"Invalid JSON from {url}: {exc}") from exc
+
+
+def curl_text(
+    url: str,
+    *,
+    headers: list[str] | None = None,
+    timeout: int = 25,
+) -> str:
+    """Fetch a URL's body as text (store pages are HTML). Same errors as curl_json."""
+    body, _ = _curl_body(url, headers=headers, timeout=timeout, caller="curl_text")
+    return body
+
+
+def _curl_body(
+    url: str,
+    *,
+    headers: list[str] | None,
+    timeout: int,
+    caller: str,
+) -> tuple[str, int]:
+    """Fetch a URL by shelling out to curl; returns (body, status).
 
     Runs with a cleaned env (see system_command_env) so Decky's bundled OpenSSL
     doesn't make system curl fail with ``OPENSSL_3.2.0 not found``.
@@ -75,8 +106,8 @@ def curl_json(
     if result.returncode != 0:
         stderr = (result.stderr or "").strip()
         decky.logger.error(
-            "curl_json: transport failure | url=%s rc=%d stderr=%s",
-            url, result.returncode, stderr or "(empty)",
+            "%s: transport failure | url=%s rc=%d stderr=%s",
+            caller, url, result.returncode, stderr or "(empty)",
         )
         raise RuntimeError(stderr or f"curl exited with code {result.returncode}")
 
@@ -86,7 +117,7 @@ def curl_json(
     raw = result.stdout
     newline = raw.rfind("\n")
     if newline == -1:
-        decky.logger.error("curl_json: no HTTP status in curl output | url=%s", url)
+        decky.logger.error("%s: no HTTP status in curl output | url=%s", caller, url)
         raise RuntimeError(f"curl returned no HTTP status for {url}")
     body = raw[:newline]
     status_text = raw[newline + 1:].strip()
@@ -98,23 +129,15 @@ def curl_json(
     if status >= 400:
         snippet = body.strip().replace("\n", " ")[:200]
         decky.logger.error(
-            "curl_json: http error | url=%s status=%d body=%s",
-            url, status, snippet or "(empty)",
+            "%s: http error | url=%s status=%d body=%s",
+            caller, url, status, snippet or "(empty)",
         )
         raise HttpError(status, url, body)
 
     decky.logger.debug(
-        "curl_json: ok | url=%s status=%d bytes=%d", url, status, len(body),
+        "%s: ok | url=%s status=%d bytes=%d", caller, url, status, len(body),
     )
-    try:
-        return json.loads(body)  # type: ignore[no-any-return]
-    except json.JSONDecodeError as exc:
-        snippet = body.strip().replace("\n", " ")[:200]
-        decky.logger.error(
-            "curl_json: invalid JSON | url=%s status=%d err=%s body=%s",
-            url, status, exc, snippet or "(empty)",
-        )
-        raise RuntimeError(f"Invalid JSON from {url}: {exc}") from exc
+    return body, status
 
 
 def curl_download(  # pylint: disable=too-many-arguments,too-many-locals,too-many-branches

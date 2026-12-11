@@ -16,6 +16,7 @@ from .content_policy import (
     blocked_reason_appdetails,
     blocked_reason_item,
 )
+from .events import game_awards_appids, sale_appids, wishlisted_appids
 from .sources import dlc_appids, foryou_appids, tag_appids, wishlist_appids
 
 # Routes through the same handler as the rest of the plugin (see lib.plugin_logging)
@@ -48,6 +49,9 @@ SOURCE_MODE: dict[str, str] = {
     "foryou":   "foryou",
     "wishlist": "wishlist",
     "dlc":      "dlc",
+    "wishlisted": "wishlisted",
+    "gameawards": "gameawards",
+    "sales":    "sales",
 }
 
 # featured-mode sources -> which buckets to lead with
@@ -76,6 +80,8 @@ def get_candidate_appids(
     now: float | None = None,
     played: Iterable[int] = (),
     prefer_played: bool = False,
+    fetch_text: Callable[[str], str] | None = None,
+    sale_state: dict[str, Any] | None = None,
 ) -> list[int]:
     """Return ordered/shuffled candidate app IDs for the given source.
 
@@ -87,8 +93,21 @@ def get_candidate_appids(
     - foryou: the user's wishlist plus their unplayed library (backlog).
     - wishlist: just the user's wishlist.
     - dlc: DLC you don't own for games you do (lib/sources.py dlc_appids).
+    - wishlisted: Steam's most wishlisted upcoming games (lib/events.py).
+    - gameawards: every game on the current Game Awards page (lib/events.py).
+    - sales: one of the sales the store is featuring, the next each build.
     """
     mode = SOURCE_MODE.get(source, "featured")
+
+    if mode == "wishlisted":
+        return wishlisted_appids(fetch_json, origins=origins)
+
+    if mode in ("gameawards", "sales"):
+        if fetch_text is None:
+            raise ValueError(f"source {source!r} needs fetch_text for the store's HTML pages")
+        if mode == "gameawards":
+            return game_awards_appids(fetch_text, time.gmtime().tm_year, origins=origins)
+        return sale_appids(fetch_text, sale_state if sale_state is not None else {}, origins=origins)
 
     if mode == "dlc":
         return dlc_appids(

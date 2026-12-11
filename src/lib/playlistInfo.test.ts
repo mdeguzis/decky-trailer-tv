@@ -152,3 +152,11 @@ describe("upNextText", () => {
     expect(line.length).toBeLessThanOrEqual("Up next: ".length + UP_NEXT_MAX_CHARS);
   });
 });
+
+describe("originLabel for store pages", () => {
+  it("names the sale or event a game came from", () => {
+    expect(originLabel("sale:BioShockFranchiseSale", null)).toBe("Steam sale: BioShockFranchiseSale");
+    expect(originLabel("event:thegameawards2026", null)).toBe("Steam event: thegameawards2026");
+    expect(originLabel("wishlisted", null)).toBe("most wishlisted");
+  });
+});

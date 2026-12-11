@@ -10,6 +10,9 @@ const sourceLabel = (s: string) => SOURCE_OPTIONS.find((o) => o.data === s)?.lab
 /** "tag:1667" -> "Horror", "wishlist" -> "wishlist". */
 export function originLabel(origin: string | undefined, info: PlaylistInfo | null): string | null {
   if (!origin) return null;
+  const page = /^(event|sale):(.+)$/.exec(origin);
+  if (page) return `${page[1] === "sale" ? "Steam sale" : "Steam event"}: ${page[2]}`;
+  if (origin === "wishlisted") return "most wishlisted";
   const m = /^tag:(\d+)$/.exec(origin);
   if (!m) return origin;
   const tag = info?.tags.find((t) => t.tagid === Number(m[1]));
