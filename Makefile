@@ -61,7 +61,7 @@ UV_CACHE_DIR ?= /tmp/uv-cache
 endif
 export UV_CACHE_DIR
 
-.PHONY: default help build watch test test-ts test-py typecheck package \
+.PHONY: default help build watch test test-ts test-py typecheck package deploy-decky deploy-rsync \
         github-release github-pre-release github-dev-release \
         deploy deploy-reload clean logs get-cef-capture take-screenshot reload
 
@@ -92,8 +92,10 @@ help:
 	@printf "  %-27s %s\n" "github-release" "Create a stable GitHub release (--no-dry-run to publish)"
 	@printf "  %-27s %s\n" "github-pre-release" "Create a GitHub pre-release (--no-dry-run to publish)"
 	@printf "  %-27s %s\n" "github-dev-release" "Refresh the rolling developer tag + release with HEAD"
-	@printf "  %-27s %s\n" "deploy" "Build and deploy to Steam Deck (requires DECK_IP)"
+	@printf "  %-27s %s\n" "deploy" "Build and install on the Deck via Decky's installer (requires DECK_IP)"
 	@printf "  %-27s %s\n" "deploy-reload" "Deploy then restart plugin_loader"
+	@printf "  %-27s %s\n" "deploy-decky" "Same as deploy; URL=<zip> installs a published build, FORCE=1 while a game runs"
+	@printf "  %-27s %s\n" "deploy-rsync" "Old deploy: rsync into the plugins dir (needs passwordless sudo)"
 	@printf "  %-27s %s\n" "clean" "Remove build output (dist/) and release archives"
 	@echo ""
 	@echo "============= device targets ============= "
@@ -177,7 +179,11 @@ setup-remote-dev:
 # as root via passwordless sudo configured by `make setup-remote-dev`.
 RSYNC_SUDO = rsync -rlptz --omit-dir-times --chown=root:root --rsync-path="sudo -n rsync"
 
-deploy: build
+# make deploy installs through Decky Loader's own installer (deploy-decky).
+# deploy-rsync is the old path: rsync into the plugins dir with sudo.
+deploy: deploy-decky
+
+deploy-rsync: build
 	$(call require_deck_ip)
 	$(call show_mode)
 	@echo "Deploying $(PLUGIN_NAME) to $(DECK_USER)@$(DECK_IP):$(REMOTE_PLUGIN_DIR)"
@@ -201,6 +207,13 @@ deploy: build
 	@echo "Deploy complete."
 
 deploy-reload: deploy reload
+
+# Install through Decky Loader's own installer over Steam's debugger: no sudo
+# needed. URL=<zip url> installs a published build; FORCE=1 installs even
+# while a game is running. See scripts/decky_install.py.
+deploy-decky: $(if $(URL),,build)
+	$(call require_deck_ip)
+	URL="$(URL)" FORCE="$(FORCE)" bash scripts/deploy-decky.sh $(DECK_USER)@$(DECK_IP)
 
 clean:
 	rm -rf dist/

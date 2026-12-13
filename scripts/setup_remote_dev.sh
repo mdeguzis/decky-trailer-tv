@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Configure passwordless sudo on the Steam Deck so `make deploy` / `make reload`
+# Configure passwordless sudo on the Steam Deck so `make deploy-rsync` / `make reload`
 # can write to the root-owned Decky plugins directory without prompting.
 #
 # Run once per Deck:  make setup-remote-dev DECK_IP=192.168.1.x
