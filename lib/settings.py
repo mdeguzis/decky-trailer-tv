@@ -44,6 +44,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "showOwnershipIcon": True,  # library / wishlist icon before the game title
     "muteNavSounds": False,  # silence Steam's navigation sounds while the player is up
     "showPlatforms": True,
+    # Steam's own screensaver timeouts ({"ac": sec, "battery": sec}) saved when
+    # Trailer TV turned them off; put back when Trailer TV is switched off.
+    "steamScreensaverBackup": None,
     "skipOwnedGames": False,
     "dlcOnlyForOwned": True,  # DLC trailers only for games you own
     "dlcPreferPlayed": True,  # the DLC source plays DLC for games you've played most first
@@ -237,6 +240,19 @@ def load_settings(path: Path) -> dict[str, Any]:
     return merged
 
 
+def clean_screensaver_backup(value: Any) -> dict[str, int] | None:
+    """{"ac": sec, "battery": sec} with whole non-negative seconds, or None."""
+    if not isinstance(value, dict):
+        return None
+    out: dict[str, int] = {}
+    for key in ("ac", "battery"):
+        v = value.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+            return None
+        out[key] = int(v)
+    return out
+
+
 def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
     """Merge `partial` (whitelisted keys only) over current settings and persist."""
     current = load_settings(path)
@@ -267,6 +283,7 @@ def save_settings(path: Path, partial: dict[str, Any]) -> dict[str, Any]:
     current["dlcOnlyForOwned"] = bool(current["dlcOnlyForOwned"])
     current["dlcPreferPlayed"] = bool(current["dlcPreferPlayed"])
     current["skippedGames"] = clean_skipped(current["skippedGames"])
+    current["steamScreensaverBackup"] = clean_screensaver_backup(current["steamScreensaverBackup"])
     current["hotkeys"] = clean_hotkeys(current["hotkeys"])
     current["showReviewRating"] = bool(current["showReviewRating"])
     current["showUpNext"] = bool(current["showUpNext"])
