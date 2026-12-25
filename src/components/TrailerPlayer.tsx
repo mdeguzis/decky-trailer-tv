@@ -80,7 +80,7 @@ import {
 } from "../lib/steamPower";
 import type { Settings, TrailerClip } from "../lib/types";
 import { getBuildStatus, getPlaylistInfo, type BuildStatus, type PlaylistInfo } from "../lib/backend";
-import { playlistInfoLines, preloadLines, reviewText, upNextText, waitingText } from "../lib/playlistInfo";
+import { networkLine, playlistInfoLines, preloadLines, reviewText, upNextText, waitingText } from "../lib/playlistInfo";
 
 // While there is nothing to play, check for new clips every second so a fresh
 // build (For you, a new tag pick) starts within ~1s of its first batch instead
@@ -2311,6 +2311,7 @@ export function TrailerPlayer() {
         >
           {(() => {
             const w = waitingText(settings?.source, loading, buildStatus);
+            const net = loading || !buildStatus ? null : networkLine(buildStatus.network);
             return (
               <>
                 {w.spinner && (
@@ -2330,6 +2331,19 @@ export function TrailerPlayer() {
                 )}
                 <div>{w.title}</div>
                 {w.detail && <div style={{ fontSize: 16, color: "#8ba3b8" }}>{w.detail}</div>}
+                {net && (
+                  <div style={{ fontSize: 14, color: "#8ba3b8", display: "flex", alignItems: "center", gap: 8 }}>
+                    <span
+                      style={{
+                        width: 10,
+                        height: 10,
+                        borderRadius: "50%",
+                        background: net.ok === null ? "#8ba3b8" : net.ok ? "#5ba32b" : "#d94126",
+                      }}
+                    />
+                    {net.text}
+                  </div>
+                )}
               </>
             );
           })()}

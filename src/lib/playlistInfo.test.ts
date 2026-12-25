@@ -160,3 +160,33 @@ describe("originLabel for store pages", () => {
     expect(originLabel("wishlisted", null)).toBe("most wishlisted");
   });
 });
+
+import { networkLine } from "./playlistInfo";
+
+describe("failed build screen", () => {
+  const failed = { building: false, count: 0, total: 0, error: "Could not resolve host: steamspy.com", retry_in_s: 12 };
+
+  it("says it is retrying instead of giving up", () => {
+    const w = waitingText("trending", false, { ...failed, network: { online: true, detail: "ok", checked_at: 1 } });
+    expect(w).toEqual({
+      spinner: true,
+      title: "Couldn't load trailers yet.",
+      detail: "Could not resolve host: steamspy.com. Trying again in 12s.",
+    });
+  });
+
+  it("waits for the network when the check says offline", () => {
+    const w = waitingText("trending", false, { ...failed, retry_in_s: 0, network: { online: false, detail: "dns", checked_at: 1 } });
+    expect(w.title).toBe("Waiting for the network...");
+    expect(w.detail).toMatch(/Trying again now\.\.\.$/);
+  });
+
+  it("names the network state", () => {
+    expect(networkLine(null)).toEqual({ text: "Network: checking...", ok: null });
+    expect(networkLine({ online: true, detail: "reached", checked_at: 1 })).toEqual({ text: "Network: connected to Steam", ok: true });
+    expect(networkLine({ online: false, detail: "can't resolve store.steampowered.com", checked_at: 1 })).toEqual({
+      text: "Network: offline, can't resolve store.steampowered.com",
+      ok: false,
+    });
+  });
+});

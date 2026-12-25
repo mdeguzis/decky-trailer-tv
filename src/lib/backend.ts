@@ -83,7 +83,18 @@ export const lockScreen = callable<[], { ok: boolean; error?: string }>("lock_sc
 
 export const isPlaylistBuilding = callable<[], boolean>("is_playlist_building");
 export const getPlaylistCount = callable<[], number>("get_playlist_count");
-export interface BuildStatus { building: boolean; count: number; total: number; }
+export interface NetworkStatus { online: boolean; detail: string; checked_at: number; }
+export interface BuildStatus {
+  building: boolean;
+  count: number;
+  total: number;
+  /** The last build's error while a retry is waiting (main.py get_build_status). */
+  error?: string | null;
+  retry_in_s?: number | null;
+  failures?: number;
+  /** Last check of Steam's store; null until the first one finishes. */
+  network?: NetworkStatus | null;
+}
 export const getBuildStatus = callable<[], BuildStatus>("get_build_status");
 export const recordPlayedClip = callable<[appid: number, name: string], void>("record_played_clip");
 export const getPlayedHistory = callable<[], { appid: number; name: string }[]>("get_played_history");

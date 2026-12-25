@@ -1,7 +1,7 @@
 // The debug line under the trailer title: what the playlist was built from and
 // why this game is in it, so a bad Tags / For you build is obvious at a glance.
 
-import type { PlaylistInfo, PreloadRow } from "./backend";
+import type { BuildStatus, NetworkStatus, PlaylistInfo, PreloadRow } from "./backend";
 import type { TrailerClip } from "./types";
 import { SOURCE_OPTIONS } from "./sources";
 
@@ -95,7 +95,7 @@ export function preloadLines(rows: PreloadRow[] | undefined): string[] {
 export function waitingText(
   source: string | undefined,
   loading: boolean,
-  status: { building: boolean; count: number; total: number } | null,
+  status: Pick<BuildStatus, "building" | "count" | "total" | "error" | "retry_in_s" | "network"> | null,
 ): { spinner: boolean; title: string; detail: string | null } {
   const label = source ? sourceLabel(source) : "";
   const what =
@@ -118,11 +118,30 @@ export function waitingText(
           : "Finding games";
     return { spinner: true, title: `Building ${what}...`, detail };
   }
+  if (status.error) {
+    // The build failed (often the network not being up yet after boot); the
+    // backend retries on its own and the poll picks up the trailers.
+    const offline = status.network?.online === false;
+    const when = status.retry_in_s ? `Trying again in ${status.retry_in_s}s.` : "Trying again now...";
+    return {
+      spinner: true,
+      title: offline ? "Waiting for the network..." : `Couldn't load ${what} yet.`,
+      detail: `${status.error}. ${when}`,
+    };
+  }
   return {
     spinner: false,
     title: "No trailers available right now.",
     detail: label ? `Source: ${label}. Try another source or refresh the playlist.` : null,
   };
+}
+
+/** The network line under the waiting / no trailers screen; ok is null while unknown. */
+export function networkLine(network: NetworkStatus | null | undefined): { text: string; ok: boolean | null } {
+  if (!network) return { text: "Network: checking...", ok: null };
+  return network.online
+    ? { text: "Network: connected to Steam", ok: true }
+    : { text: `Network: offline, ${network.detail}`, ok: false };
 }
 
 /** "Very Positive (92%)", or just the label when Steam gave no percentage. */

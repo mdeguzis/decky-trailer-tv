@@ -22,6 +22,7 @@ if _PLUGIN_DIR not in sys.path:
 
 import decky  # type: ignore[import-untyped]  # pylint: disable=import-error
 from lib.backlight import read_backlight
+from lib.build_retry import NETWORK_CHECK_EVERY_SECONDS, probe_network, retry_delay, short_error
 from lib.http_client import curl_json, curl_text
 from lib.played_history import add_played, load_history, save_history
 from lib.playlist import GETITEMS_BATCH, fetch_clips_batch, get_candidate_appids
@@ -167,6 +168,15 @@ class Plugin:
         self._sale_state: dict[str, Any] = self._load_sale_state()
         # Set when the backlog lands mid-build for "foryou": rebuild once it ends.
         self._rebuild_pending = False
+        # A failed build retries with backoff (lib/build_retry.py), and the
+        # player's empty screen shows the error, the countdown and the network.
+        self._build_error: str | None = None
+        self._build_failures = 0
+        self._retry_at: float | None = None
+        self._retry_source = ""
+        self._retry_task: asyncio.Task | None = None
+        self._network: dict[str, Any] | None = None
+        self._network_task: asyncio.Task | None = None
         self._tags_cache: list[dict[str, Any]] = []
         self._tags_cached_at: float = 0.0
 
@@ -220,6 +230,9 @@ class Plugin:
 
     async def _unload(self) -> None:
         decky.logger.info("Trailer TV backend unloading")
+        for task in (self._retry_task, self._network_task):
+            if task and not task.done():
+                task.cancel()
 
     # ----- frontend-callable methods -----
 
@@ -611,12 +624,94 @@ class Plugin:
         return len(self._playlist)
 
     async def get_build_status(self) -> dict[str, Any]:
-        """Return live build progress: built count, candidate total, and building flag."""
+        """Live build progress, plus why there are no trailers when a build failed.
+
+        error / retry_in_s / failures describe the last failed build and the
+        retry waiting on it; network is the last check of Steam's store
+        (refreshed in the background while the playlist is empty or failed).
+        """
+        if not self._playlist or self._build_error:
+            self._kick_network_check()
         return {
             "building": self._playlist_building,
             "count": len(self._playlist),
             "total": self._playlist_candidates,
+            "error": self._build_error,
+            "retry_in_s": max(0, round(self._retry_at - time.time())) if self._retry_at is not None else None,
+            "failures": self._build_failures,
+            "network": self._network,
         }
+
+    # ----- failed builds: retry, and watch the network -----
+
+    def _after_build(self, source: str, error: BaseException | None) -> None:
+        """Clear the failure state after a good build; schedule a retry after a failed one."""
+        if error is None:
+            if self._build_failures:
+                decky.logger.info(
+                    "playlist_bg: recovered | source=%s after_failures=%d count=%d",
+                    source, self._build_failures, len(self._playlist),
+                )
+            self._build_error = None
+            self._build_failures = 0
+            self._retry_at = None
+            if self._retry_task and not self._retry_task.done():
+                self._retry_task.cancel()
+            return
+        self._build_failures += 1
+        self._build_error = short_error(error)
+        delay = retry_delay(self._build_failures)
+        self._retry_at = time.time() + delay
+        self._retry_source = source
+        decky.logger.warning(
+            "playlist_bg: will retry | source=%s attempt=%d in_s=%d clips=%d err=%s",
+            source, self._build_failures, delay, len(self._playlist), self._build_error,
+        )
+        if self._retry_task and not self._retry_task.done():
+            self._retry_task.cancel()
+        self._retry_task = asyncio.create_task(self._retry_build_later(source, delay))
+
+    async def _retry_build_later(self, source: str, delay: float) -> None:
+        try:
+            await asyncio.sleep(delay)
+        except asyncio.CancelledError:
+            return
+        await self._retry_now(source, "timer")
+
+    async def _retry_now(self, source: str, reason: str) -> None:
+        """Run the waiting retry, unless the source changed or a build is already going."""
+        if source_key(load_settings(self._settings_path)) != source:
+            decky.logger.info("playlist_bg: retry dropped, source changed | was=%s reason=%s", source, reason)
+            self._retry_at = None
+            return
+        if self._playlist_building:
+            decky.logger.debug("playlist_bg: retry skipped, a build is running | source=%s", source)
+            return
+        self._retry_at = None
+        decky.logger.info(
+            "playlist_bg: retrying | source=%s reason=%s attempt=%d", source, reason, self._build_failures + 1,
+        )
+        await self.refresh_playlist()
+
+    def _kick_network_check(self) -> None:
+        """Start a network check unless one is running or the last is recent."""
+        if self._network_task and not self._network_task.done():
+            return
+        if self._network and time.time() - self._network.get("checked_at", 0) < NETWORK_CHECK_EVERY_SECONDS:
+            return
+        self._network_task = asyncio.create_task(self._check_network())
+
+    async def _check_network(self) -> None:
+        was = self._network.get("online") if self._network else None
+        result = await asyncio.get_running_loop().run_in_executor(None, probe_network)
+        self._network = result
+        if result["online"] != was:
+            decky.logger.info("network: %s | %s", "online" if result["online"] else "offline", result["detail"])
+        # Back from offline with a retry waiting: don't sit out the backoff.
+        if was is False and result["online"] and self._retry_at is not None:
+            if self._retry_task and not self._retry_task.done():
+                self._retry_task.cancel()
+            await self._retry_now(self._retry_source, "network back")
 
     async def _get_candidates(
         self, source: str, settings: dict[str, Any],
@@ -680,6 +775,7 @@ class Plugin:
         self._playlist_checked = 0
         loop = asyncio.get_running_loop()
         policy = policy_from_settings(settings)
+        error: BaseException | None = None
         try:
             appids, origins, counts, from_cache = await self._get_candidates(source, settings)
             self._origins = origins
@@ -716,13 +812,15 @@ class Plugin:
                     "playlist_bg: batch done | batch=%d/%d clips=%d total=%d",
                     i // GETITEMS_BATCH + 1, -(-len(appids) // GETITEMS_BATCH), len(clips), len(self._playlist),
                 )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - logged, shown on the player and retried
+            error = exc
             decky.logger.error("playlist_bg: fatal error | source=%s err=%s", source, exc)
         finally:
             self._playlist_building = False
             decky.logger.info(
                 "playlist_bg: done | source=%s count=%d", source, len(self._playlist)
             )
+            self._after_build(source, error)
             if self._rebuild_pending:
                 self._rebuild_pending = False
                 decky.logger.info("playlist_bg: backlog arrived mid-build, rebuilding")
