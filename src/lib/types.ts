@@ -76,6 +76,8 @@ export interface Settings {
   skipOwnedGames: boolean;
   /** Windows / Mac / SteamOS + Linux icons to the left of the review rating. */
   showPlatforms: boolean;
+  /** Steam's screensaver timeouts saved when Trailer TV turned them off (lib/steamScreensaverControl.ts). */
+  steamScreensaverBackup: { ac: number; battery: number } | null;
   /** Player hotkeys, action to button (see playerButtons.ts). */
   hotkeys: import("./playerButtons").Hotkeys;
   showReviewRating: boolean;

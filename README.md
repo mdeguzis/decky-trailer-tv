@@ -90,10 +90,14 @@ small green DLC tag next to the rating.
 
 The October 13, 2026 Steam client added a built-in screensaver (it showed up in the
 September 9 beta first). It starts off the same idle timer as Trailer TV, so the two
-can't share the screen. While it's on for the power source you're using, the Quick Access
-panel and the Settings page show a note explaining how to turn it off: open Settings > Power
-and set "Start screensaver after" to Disabled under both "When On Battery and Idle" and
-"When Plugged In and Idle".
+can't share the screen. Trailer TV handles the switch for you. While Trailer TV is on, it
+turns Steam's screensaver off and remembers its timeouts. When you turn Trailer TV off in the
+Quick Access panel, it puts them back, so Steam's screensaver runs again. If you had already
+turned Steam's off by hand, Trailer TV sets it to start after about the same wait as its own.
+
+If you turn Steam's screensaver back on while Trailer TV is on, the Quick Access panel and the
+Settings page show a note: open Settings > Power and set "Start screensaver after" to Disabled
+under both "When On Battery and Idle" and "When Plugged In and Idle".
 
 ## Lock screen
 

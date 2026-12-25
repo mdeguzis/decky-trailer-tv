@@ -270,3 +270,14 @@ def test_load_cleans_junk_saved_values(tmp_path):
     assert s["contentSource"] == "default"
     assert s["hotkeys"]["next"] == 22 and s["hotkeys"]["pause"] == 3
     assert s["showPlatforms"] is False and s["skipOwnedGames"] is True
+
+
+def test_screensaver_backup_is_cleaned(tmp_path):
+    from lib.settings import clean_screensaver_backup, load_settings, save_settings
+
+    p = tmp_path / "settings.json"
+    assert load_settings(p)["steamScreensaverBackup"] is None
+    assert save_settings(p, {"steamScreensaverBackup": {"ac": 300, "battery": 60.0}})["steamScreensaverBackup"] == {"ac": 300, "battery": 60}
+    assert save_settings(p, {"steamScreensaverBackup": None})["steamScreensaverBackup"] is None
+    for bad in ({"ac": -1, "battery": 0}, {"ac": True, "battery": 0}, {"ac": 300}, "300", 5):
+        assert clean_screensaver_backup(bad) is None

@@ -4,8 +4,10 @@ import { FaTv } from "react-icons/fa";
 import { TrailerPlayer } from "./components/TrailerPlayer";
 import { QamPanel } from "./components/QamPanel";
 import { SettingsPage } from "./components/SettingsPage";
-import { getSettings, getDimSettings, logEvent } from "./lib/backend";
+import { getSettings, getDimSettings, logEvent, setSettings } from "./lib/backend";
 import { steamScreensaverState, type SteamScreensaverState } from "./lib/steamScreensaver";
+import { planHandover, setSteamScreensaverTimeouts } from "./lib/steamScreensaverControl";
+import type { Settings } from "./lib/types";
 import { importSteamContentPrefs, sendClientData } from "./lib/backlog";
 import { startSteamSpy } from "./lib/steamSpy";
 import {
@@ -91,6 +93,41 @@ function startIdleWatcher() {
     window.__TRAILER_TV_STEAM_SCREENSAVER__ = ss;
   };
 
+  // Trailer TV on: turn Steam's screensaver off and keep its timeouts.
+  // Trailer TV off: put them back so Steam's runs (steamScreensaverControl.ts).
+  let loadedOnce = false;
+  let handoverBusy = false;
+  let handoverFailedFor = ""; // a failed write isn't retried every poll
+  const syncSteamScreensaver = async (s: Settings, wasEnabled: boolean | null, nowEnabled: boolean) => {
+    if (handoverBusy) return;
+    const ss = steamScreensaverState();
+    const trailerTvSeconds = decideIdle(customIdleSeconds, fallbackSeconds, currentBacklightDim()).seconds;
+    const plan = planHandover(ss, nowEnabled, s.steamScreensaverBackup, wasEnabled === true && !nowEnabled, trailerTvSeconds);
+    if (plan.action === "none") return;
+    const key = JSON.stringify(plan);
+    if (key === handoverFailedFor) return;
+    handoverBusy = true;
+    const where = { source: "SteamClient.Settings.SetSetting", fields: "system_idle_screensaver_{ac,battery}_sec" };
+    try {
+      if (plan.action === "takeover") {
+        // Save first, so a failure part way can't lose the user's timeouts.
+        await setSettings({ steamScreensaverBackup: plan.backup });
+        await setSteamScreensaverTimeouts({ ac: 0, battery: 0 });
+        logEvent("INFO", "steam screensaver: turned off while Trailer TV is on", { saved: plan.backup, ...where });
+      } else {
+        await setSteamScreensaverTimeouts(plan.write);
+        await setSettings({ steamScreensaverBackup: null });
+        logEvent("INFO", "steam screensaver: restored", { ...plan.write, from: plan.from, ...where });
+      }
+      handoverFailedFor = "";
+    } catch (e) {
+      handoverFailedFor = key;
+      logEvent("WARNING", "steam screensaver handover failed", { action: plan.action, error: String(e), ...where });
+    } finally {
+      handoverBusy = false;
+    }
+  };
+
   // Backlight-dim seconds for the current power source.
   const currentBacklightDim = () => (isOnAC() ? dimAc : dimBattery);
 
@@ -120,6 +157,8 @@ function startIdleWatcher() {
             field: "enabled",
           });
         }
+        const wasEnabled = loadedOnce ? enabled : null;
+        loadedOnce = true;
         enabled = nextEnabled;
         customIdleSeconds = s.customIdleSeconds ?? 0;
         fallbackSeconds = s.idleSeconds ?? FALLBACK_IDLE_SECONDS;
@@ -127,6 +166,7 @@ function startIdleWatcher() {
         dimAc = dim.ac;
         logIdleIfChanged();
         checkSteamScreensaver();
+        void syncSteamScreensaver(s, wasEnabled, nextEnabled);
       })
       .catch((e) => logEvent("WARNING", "idle settings load failed", { reason: String(e) }));
   loadIdle();
